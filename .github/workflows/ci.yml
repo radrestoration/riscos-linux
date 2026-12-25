@@ -42,7 +42,7 @@ jobs:
           path: |
             out/bin/qemu-arm-riscos
             out/rom/RISCOS.IMG
-          key: qemu-rom-${{ hashFiles('qemu/build.sh', 'qemu/*.patch', 'rom/ROM') }}-crossdev-${{ needs.pin.outputs.version }}
+          key: qemu-rom-${{ hashFiles('qemu/build.sh', 'qemu/*.patch', 'x86native/host/*', 'rom/ROM') }}-crossdev-${{ needs.pin.outputs.version }}
 
       - uses: actions/cache@v4
         with:

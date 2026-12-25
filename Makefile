@@ -112,7 +112,7 @@ OVMF ?= /usr/share/OVMF/OVMF_CODE_4M.fd
 OVMF_VARS ?= /usr/share/OVMF/OVMF_VARS_4M.fd
 comma := ,
 HOST_SHARE_ARGS = $(if $(HOST_SHARE),-virtfs local$(comma)path=$(HOST_SHARE)$(comma)mount_tag=hostshare$(comma)security_model=none$(comma)id=hs0)
-out/bin/qemu-arm-riscos-static: $(wildcard qemu/*.patch) qemu/build.sh
+out/bin/qemu-arm-riscos-static: $(wildcard qemu/*.patch) qemu/build.sh $(wildcard x86native/host/*.[ch])
 	STATIC=1 qemu/build.sh
 image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) fe ARCH=x86_64
