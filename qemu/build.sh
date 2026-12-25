@@ -34,6 +34,8 @@ patch -p1 -s < "$RCD_DIR/qemu/qemu-8.2.2-align-trap.patch"
 patch -p1 -s < "$HERE/qemu-8.2.2-riscos-linux.patch"
 patch -p1 -s < "$HERE/qemu-8.2.2-glibc-sched-attr.patch"
 patch -p1 -s < "$HERE/qemu-8.2.2-riscos-x86-native.patch"
+# the x86-64 native-call core (runner-neutral: x86native/host/rx86host.h), built by the patched meson.build
+cp "$HERE/../x86native/host/rx86core.c" "$HERE/../x86native/host/rx86host.h" linux-user/arm/
 mkdir build && cd build
 STATIC_OPT=; NAME=qemu-arm-riscos
 [ "${STATIC:-0}" = 1 ] && { STATIC_OPT=--static; NAME=qemu-arm-riscos-static; }

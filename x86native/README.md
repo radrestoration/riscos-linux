@@ -15,7 +15,8 @@ emulation. It makes RISC OS calls (SWIs) as any program does.
   (64-bit, little endian, `e_machine` x86-64, `ET_DYN`), loads the segments
   into a dynamic area of their own with a stack on top, applies the relative
   relocations and enters it with `NativeSupport_X86Enter` (&5AF42).
-- qemu (`qemu/qemu-8.2.2-riscos-x86-native.patch`, `linux-user/arm/cpu_loop.c`)
+- qemu (the native-call core `host/rx86core.c`, through qemu's half of the interface in
+  `host/rx86host.h`: `qemu/qemu-8.2.2-riscos-x86-native.patch`, `linux-user/arm/cpu_loop.c`)
   makes those pages executable on the host and runs the program on its own
   stack, in the dynamic area. A SWI is a call through the gate (`rox_swi`):
   qemu has the emulated RISC OS run it (stubs in the loader:
@@ -100,7 +101,7 @@ our own.
 ## Faults in native code
 
 A fault in the program (a bad pointer, a divide by zero) is caught by qemu's host signal handler
-(`linux-user/signal.c`, hook `rx86_native_signal` in `arm/cpu_loop.c`), on the program's stack. For a
+(`linux-user/signal.c`, hook `rx86_native_signal` in `host/rx86core.c`), on the program's stack. For a
 memory fault above the first page, RISC OS is asked (`OS_ValidateAddress`) whether it counts the
 address as valid: if so the emulated side touches it (an ARM `LDRB` in the gate's page), so RISC
 OS's own abort handling maps the page as it would for ARM code, and the instruction is retried
