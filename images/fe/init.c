@@ -1505,13 +1505,10 @@ media_setup (void)
   unlink ("/riscos/mediactl/discs");
 }
 
-/* A folder of the machine this runs on, when the VM was started with a 9p
-   share tagged "hostshare" (make run-x86_64 does, with HOST_SHARE=DIR): it
-   appears in RISC OS as IXFS:$.riscos.HardDisc4.Host. Nothing happens
-   without the share, and the folder is left empty. */
 /* The ROM the desktop runs: the image's own, or the one in a 9p share tagged "romshare" when the VM was
-   started with one (make run-x86_64 ROM=FILE). */
-static const char *rom_path = "/opt/riscos/RISCOS.IMG";
+   started with one (make run-x86_64 RUN_ROM=FILE). It is copied to /run (qemu maps the ROM, which a cache=none 9p
+   file can't be) and bound over /opt/riscos/RISCOS.IMG, the only place the confined RISC OS (rol-fb) sees a ROM.
+   A mount only: the image's ROM is untouched, and is back at the next start without the share. */
 
 static void
 rom_share_setup (void)
@@ -1520,15 +1517,27 @@ rom_share_setup (void)
   mkdir (mp, 0755);
   if (mount ("romshare", mp, "9p", MS_RDONLY, "trans=virtio,version=9p2000.L,msize=524288,cache=none") != 0)
     return;
-  if (access ("/romshare/RISCOS.IMG", R_OK | X_OK) == 0)
-    {
-      rom_path = "/romshare/RISCOS.IMG";
-      say ("ROM: the shared RISCOS.IMG%s\n", "");
-    }
+  int in = open ("/romshare/RISCOS.IMG", O_RDONLY);
+  int out = in < 0 ? -1 : open ("/run/RISCOS.IMG", O_WRONLY | O_CREAT | O_TRUNC, 0755);
+  int ok = out >= 0;
+  char buf[65536];
+  ssize_t n;
+  while (ok && (n = read (in, buf, sizeof buf)) > 0)
+    if (write (out, buf, n) != n)
+      ok = 0;
+  if (in >= 0) close (in);
+  if (out >= 0) close (out);
+  umount ("/romshare");
+  if (ok && n == 0 && mount ("/run/RISCOS.IMG", "/opt/riscos/RISCOS.IMG", NULL, MS_BIND, NULL) == 0)
+    say ("ROM: the shared RISCOS.IMG%s\n", "");
   else
-    say ("romshare has no executable RISCOS.IMG: using the image's ROM%s\n", "");
+    say ("romshare: can't copy RISCOS.IMG (%s): using the image's ROM\n", strerror (errno));
 }
 
+/* A folder of the machine this runs on, when the VM was started with a 9p
+   share tagged "hostshare" (make run-x86_64 does, with HOST_SHARE=DIR): it
+   appears in RISC OS as IXFS:$.riscos.HardDisc4.Host. Nothing happens
+   without the share, and the folder is left empty. */
 static void
 host_share_setup (void)
 {
@@ -2505,7 +2514,7 @@ main (void)
       *a++ = "--";
       if (!native)
 	*a++ = "/opt/riscos/qemu-arm-riscos";
-      *a++ = (char *) rom_path;
+      *a++ = "/opt/riscos/RISCOS.IMG";
       if (highmem)
 	*a++ = "--highmem";
       *a++ = "--nvram";
