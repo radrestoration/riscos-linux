@@ -45,5 +45,5 @@ skip:	ldrb	r0, [r1]		@ R1: the command tail; leading spaces skipped
 	ldmfd	sp!, {r4-r6, pc}
 flags:	.word	0x1 | 0x10 | 0x100 | (1 << 9)
 title:	.asciz	"Demo64-x86"
-sprite:	.asciz	"application"
+sprite:	.asciz	""			@ (no sprite of its own: the information icon alone)
 	.align	2
