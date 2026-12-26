@@ -334,7 +334,8 @@ fi
 
 # --- inside the user namespace: the disc alone (--disc) -----------------------
 # A copy of the image, its root file system mounted with fuse2fs (in user space: no root): HardDisc4 replaced
-# (harddisc_into), then riscos-harddisc's postinst and place-packman run again in it, which put the PackMan packages
+# (harddisc_into, with the packages' own files on it put back), then riscos-harddisc's postinst and place-packman
+# run again in it, which put the PackMan packages
 # into the new disc (their records of the old disc's, /var/lib/riscos/packman, go first). Everything else in the image
 # (the boot partition, the kernel, the rest of the root file system, owners, set-uid bits, attributes) stays as built.
 # The copy replaces the image when it is done; the scratch directory goes however this ends.
@@ -352,11 +353,30 @@ if [ "${1:-}" = --disc-root ]; then
   for _ in $(seq 50); do mountpoint -q "$T/root" && break; sleep 0.2; done
   mountpoint -q "$T/root" || { echo "mkimage --disc: fuse2fs couldn't mount the image's root file system" >&2; exit 1; }
   [ -x "$T/root/var/lib/dpkg/info/riscos-harddisc.postinst" ] || { echo "mkimage --disc: $OUTIMG has no riscos-harddisc" >&2; exit 1; }
+  # the packages' own files on HardDisc4 (riscos-harddisc's: the test bed's modules, !Boot's resources, Configure's
+  # plug-ins...), kept and put back over the new disc, as dpkg put them over it in the whole build
+  ( cd "$T/root" && grep -h '^/riscos/HardDisc4/' var/lib/dpkg/info/*.list | sed 's|^/||' |
+      while IFS= read -r f; do [ ! -f "$f" ] && [ ! -L "$f" ] || printf '%s\n' "$f"; done |
+      tar -cf "$T/packaged.tar" --verbatim-files-from -T - )
   rm -rf "$T/root/var/lib/riscos/packman"
   harddisc_into "$T/root" "$T/root/usr/share/riscos/packman-app/!PackMan"
+  tar -xpf "$T/packaged.tar" -C "$T/root"
+  # and riscos-harddisc's files from its package itself (WORK/debs, the version the image has), so that an image whose
+  # disc has lost them gets them back
+  v=$(chroot "$T/root" dpkg-query -W -f='${Version}' riscos-harddisc 2>/dev/null || true)
+  deb=$WORK/debs/riscos-harddisc_${v}_all.deb
+  if [ -n "$v" ] && [ -f "$deb" ]; then
+    dpkg-deb -x "$deb" "$T/hdpkg"
+    [ ! -d "$T/hdpkg/riscos/HardDisc4" ] || cp -a "$T/hdpkg/riscos/HardDisc4/." "$T/root/riscos/HardDisc4/"
+    rm -rf "$T/hdpkg"
+  else
+    echo "mkimage --disc: no $deb: riscos-harddisc's files on the disc are the image's own copies" >&2
+  fi
   chown -R 1000:1000 "$T/root/riscos/HardDisc4"
   mount --rbind /dev "$T/root/dev"; mount --rbind /proc "$T/root/proc"
   in_disc () { chroot "$T/root" env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=dumb LC_ALL=C "$@"; }
+  # riscos-harddisc's postinst (PackMan's packages, the boot files) and riscos-support's place-packman, as when the
+  # packages were installed (riscos-support's whole postinst is not run again: it isn't one to run twice)
   in_disc /var/lib/dpkg/info/riscos-harddisc.postinst configure
   in_disc sh -c '[ ! -x /usr/lib/riscos/place-packman ] || /usr/lib/riscos/place-packman'
   umount -l "$T/root/dev"; umount -l "$T/root/proc"
