@@ -14,6 +14,9 @@ keep doing, whichever way it was built. `tests/run.sh` runs them (`rom-*`); each
 | `rom-jpeg-info` | `jpeginfo.bas`, `colour.jpg`, `grey.jpg` | SpriteExtend's JPEG decoder: `JPEG_FileInfo` (size, greyscale flag) and `JPEG_Info` |
 | `rom-disassemble` | `disasm.bas`, `disasm.txt` | `Debugger_Disassemble` on 600 instruction words (ARM, VFP, ASIMD), against 5.31-49's text |
 | `rom-exception-dump` | `excdump.bas` | Debugger's raw and annotated exception dumps (`Debugger$DumpOptions`) after a data abort |
+| `rom-jpeg-plot` | `jpegplot.bas` | JPEG_PlotFileScaled of the colour and grey JPEGs in MODE 28: pixels of the screenshot |
+| `rom-debugger-help` | (none) | `*Help Debugger` names the module and version |
+| `rom-debugger-commands` | (none) | `*Help Debugger` lists the commands, to `ShowVFPRegs  Where` |
 
 `disasm.txt` is made by `disasm.bas` itself with `Test$Write` set:
 
