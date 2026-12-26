@@ -1,7 +1,7 @@
 | Run x86-64 programs as Linux processes from now on (until the next reset or LinuxOff).
 | Double-click, or: Obey <this file> [heap MB]  (default 128; the heap is 16 to 1024 MB).
-| Sets X86Run$Linux, which the loader x86run reads. See x86native/INDEX.md. Says so in a desktop message box
-| (Message, beside this file), not a command window.
+| Sets X86Run$Linux, which the loader x86run reads. See x86native/INDEX.md. It says so with *Error (last: it ends the
+| file), which the desktop shows in a box, with no command window.
 Set X86Run$Linux 128
 If "%0" <> "" Then Set X86Run$Linux %0
-Run <Obey$Dir>.Message x86-64 programs now run as Linux processes (heap <X86Run$Linux> MB).
+Error 0 x86-64 programs now run as Linux processes (heap <X86Run$Linux> MB).
