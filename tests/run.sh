@@ -187,6 +187,7 @@ check soundctrl 0 '^channels [1-9][0-9]* block 16 mute 0 gain -96$' 60 '' -- \
 ROM=IXFS:\$.$(printf '%s' "${HERE#/}" | tr './' '/.').rom
 check rom-ramfs 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.ramfs/bas"
 check rom-zeropain 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.zeropain/bas"
+check rom-zeropain-log 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.zeropain-log/bas"
 check rom-zeropain-gone 125 'RISC OS error: Internal error: abort on data transfer' 60 '' -- \
   -c "BASIC -quit $ROM.zeropain-gone/bas"
 check rom-screenmodes 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.screenmodes/bas"
@@ -195,6 +196,8 @@ BASIC -quit $ROM.jpeginfo/bas"
 check rom-disassemble 0 '^PASS$' 90 '' -- -c "Set Test\$Dir $ROM
 BASIC -quit $ROM.disasm/bas"
 check rom-exception-dump 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.excdump/bas"
+check rom-debugger-help 0 '^Module is: Debugger +2\.08 \(19 Jun 2021\)$' 30 '' -- -c "Help Debugger"
+check rom-debugger-commands 0 '^ShowVFPRegs +Where$' 30 '' -- -c "Help Debugger"
 
 # --- programs built with riscos-crossdev ---------------------------------------
 check exit-status 3 'arg2=two words' 60 '' -- "$T/t_exit" 3 'two words'
@@ -308,6 +311,10 @@ desk () {
 }
 # t_wimp's window: white work area at 220,300, grey icon at 260,350; the
 # desktop's backdrop where the window was, once it has gone.
+# SpriteExtend's JPEG plotter (tests/rom/jpegplot.bas): pixels of the colour JPEG at (100,100) and the grey one at (400,100) in MODE 28, shipped ROM's
+ROMD=IXFS:\$.$(printf '%s' "${HERE#/}" | tr './' '/.').rom
+desk rom-jpeg-plot 124 screen.png "70 410 4488cc 80 400 6666aa 90 390 aa22aa 105 420 cccc88 200 420 222222 220 410 888888 230 400 bbbbbb" -- -t 40 -w 25 -g 1024x768 -c "Set Test\$Dir $ROMD
+BASIC -quit $ROMD.jpegplot/bas"
 desk desktop-window 0 screen-1.png "220 300 ffffff 260 350 dddddd" -- "$T/t_wimp"
 desk desktop-exit-status 4 screen-1.png "220 300 ffffff" -- "$T/t_wimp" exit 4
 desk desktop-closed 4 screen.png "220 300 666666" -- "$T/t_wimp" exit 4
