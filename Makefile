@@ -15,7 +15,7 @@
 #   make programs    the test programs -> out/tests
 #   make check       tests/run.sh
 #   make image       the container image (docker/Dockerfile)
-#   make clean       remove out/ (and qemu/work)
+#   make clean       remove what was generated (lists it); distclean: and the downloads too
 #
 # RCD_DIR is the riscos-crossdev checkout: if not given, /opt/riscos-crossdev
 # (as in its container image) when that exists, else ../riscos-crossdev next
@@ -106,11 +106,13 @@ out/fe/$(ARCH)/%: images/fe/%.c images/fe/linux2ro.h
 # make run-x86_64 boots it (qemu-system-x86_64, KVM, OVMF; the serial console goes to out/x86_64/serial.log;
 # HOST_SHARE=DIR shows DIR in RISC OS as HardDisc4.Host; sshd, root/riscos: ssh -p 2222 root@127.0.0.1) through a
 # layer of its own (out/x86_64/run.qcow2), so the image itself stays as built: what you change in the VM is kept until
-# the image is rebuilt (or FRESH=1). make image-usb makes the stick image from the same build (below).
+# the image is rebuilt (or FRESH=1). RUN_ROM=FILE runs that ROM instead of the one in the image. make image-usb makes the stick image from the same build (below).
 X86_IMG ?= $(CURDIR)/out/x86_64/build/riscos-x86_64.img
 OVMF ?= /usr/share/OVMF/OVMF_CODE_4M.fd
 OVMF_VARS ?= /usr/share/OVMF/OVMF_VARS_4M.fd
 comma := ,
+# RUN_ROM=FILE: run that ROM instead of the image's (the released one): it is shown to the VM through a read-only share (images/fe/init.c's rom_share_setup)
+ROM_SHARE_ARGS = $(if $(RUN_ROM),-virtfs local$(comma)path=out/x86_64/rom$(comma)mount_tag=romshare$(comma)security_model=none$(comma)readonly=on$(comma)id=rs0)
 HOST_SHARE_ARGS = $(if $(HOST_SHARE),-virtfs local$(comma)path=$(HOST_SHARE)$(comma)mount_tag=hostshare$(comma)security_model=none$(comma)id=hs0)
 out/bin/qemu-arm-riscos-static: $(wildcard qemu/*.patch) qemu/build.sh $(wildcard x86native/host/*.[ch])
 	STATIC=1 qemu/build.sh
@@ -122,9 +124,12 @@ image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) overlay
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh
 X86_RUN_DISK ?= $(CURDIR)/out/x86_64/run.qcow2
-run-x86_64:
-	@test -f $(X86_IMG) || { echo "no image at $(X86_IMG): make image-x86_64"; exit 1; }
+# the image is built first when it is not there (after make clean, say)
+$(X86_IMG):
+	$(MAKE) image-x86_64
+run-x86_64: $(X86_IMG)
 	mkdir -p out/x86_64
+	$(if $(RUN_ROM),rm -rf out/x86_64/rom; mkdir -p out/x86_64/rom; cp $(RUN_ROM) out/x86_64/rom/RISCOS.IMG; chmod +x out/x86_64/rom/RISCOS.IMG)
 	if [ -n "$(FRESH)" ] || [ ! -f $(X86_RUN_DISK) ] || [ $(X86_IMG) -nt $(X86_RUN_DISK) ]; then \
 	  qemu-img create -q -f qcow2 -F raw -b $(X86_IMG) $(X86_RUN_DISK); fi
 	test -f out/x86_64/vars.fd || cp $(OVMF_VARS) out/x86_64/vars.fd
@@ -134,7 +139,7 @@ run-x86_64:
 	  -drive if=none,id=hd0,format=qcow2,file=$(X86_RUN_DISK) -device virtio-blk-pci,drive=hd0 \
 	  -device virtio-vga -audiodev pa,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 -device qemu-xhci -device usb-kbd -device usb-tablet \
 	  -device virtio-net-pci,netdev=net0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
-	  $(HOST_SHARE_ARGS) \
+	  $(HOST_SHARE_ARGS) $(ROM_SHARE_ARGS) \
 	  -serial file:out/x86_64/serial.log -display gtk
 # the stick image (dd it to a stick, boot it, run riscos-install in a Linux shell to put it on a disk): the image that
 # was built and tested, not a new build, plus the last step (images/finish-usb.sh: DEV_TOOLS=0 takes the development
@@ -199,7 +204,14 @@ check: all
 image:
 	docker build -f docker/Dockerfile -t riscos-linux-testbed .
 
+# clean removes what this tree generated and says what (with sizes); distclean also removes what was downloaded (it needs the network again).
+# Downloaded: out/rom, out/harddisc, out/pirom, dl, out/modules (BASICVFP, SharedSound come from RISC OS Open; the rest is quick to rebuild), and the
+# downloads of the x86-64 image build (out/x86_64/build/aptcache, debs, debian).
+GENERATED := out/bin out/fe out/tests out/x86_64/run.qcow2 out/x86_64/vars.fd out/x86_64/serial.log out/x86_64/rom out/x86_64/harddisc \
+  out/x86_64/build/riscos-x86_64.img out/x86_64/build/grubout out/x86_64/build/site qemu/work
 clean:
-	rm -rf out qemu/work
+	@for p in $(GENERATED); do [ -e $$p ] && { du -sh $$p; rm -rf $$p; }; done; true
+distclean: clean
+	@for p in out $(filter-out dl/README.md,$(wildcard dl/*)); do [ -e $$p ] && { du -sh $$p; rm -rf $$p; }; done; true
 
-.PHONY: all qemu modules rom tools unixlib harddisc harddisc-full basicvfp programs check image clean
+.PHONY: all qemu modules rom tools unixlib harddisc harddisc-full basicvfp programs check image clean distclean

@@ -1509,6 +1509,26 @@ media_setup (void)
    share tagged "hostshare" (make run-x86_64 does, with HOST_SHARE=DIR): it
    appears in RISC OS as IXFS:$.riscos.HardDisc4.Host. Nothing happens
    without the share, and the folder is left empty. */
+/* The ROM the desktop runs: the image's own, or the one in a 9p share tagged "romshare" when the VM was
+   started with one (make run-x86_64 ROM=FILE). */
+static const char *rom_path = "/opt/riscos/RISCOS.IMG";
+
+static void
+rom_share_setup (void)
+{
+  const char *mp = "/romshare";
+  mkdir (mp, 0755);
+  if (mount ("romshare", mp, "9p", MS_RDONLY, "trans=virtio,version=9p2000.L,msize=524288,cache=none") != 0)
+    return;
+  if (access ("/romshare/RISCOS.IMG", R_OK | X_OK) == 0)
+    {
+      rom_path = "/romshare/RISCOS.IMG";
+      say ("ROM: the shared RISCOS.IMG%s\n", "");
+    }
+  else
+    say ("romshare has no executable RISCOS.IMG: using the image's ROM%s\n", "");
+}
+
 static void
 host_share_setup (void)
 {
@@ -2456,6 +2476,7 @@ main (void)
   }
   set_ram_size (native);
   media_setup ();
+  rom_share_setup ();
   host_share_setup ();
   loader_mount ();
   if (protect_on ())
@@ -2484,7 +2505,7 @@ main (void)
       *a++ = "--";
       if (!native)
 	*a++ = "/opt/riscos/qemu-arm-riscos";
-      *a++ = "/opt/riscos/RISCOS.IMG";
+      *a++ = (char *) rom_path;
       if (highmem)
 	*a++ = "--highmem";
       *a++ = "--nvram";
