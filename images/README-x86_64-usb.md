@@ -6,6 +6,7 @@ AMD, Nvidia's open driver), Wi-Fi and Ethernet, sound, USB, touchpads, SATA and 
 and, once `riscos-install` has copied it, from the disk.
 
     make image-x86_64         # the image (also what the VM, make run-x86_64, boots)
+    make image-x86_64-disc    # after changing the hard disc (DISC=full, harddisc/x86-apps): only that, in the image
     make image-usb            # out/x86_64/riscos-x86_64-usb.img: that image, for a stick (3.2 GB, 1.9 GB of it used)
 
 ## Making the stick

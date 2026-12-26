@@ -194,6 +194,50 @@ bios_boot_sector () {
   python3 "$TOP/images/grub-bios-embed.py" "$OUTIMG" "$WORK/grubout/boot.img" "$WORK/grubout/core.img"
 }
 
+# HardDisc4 in the root tree $1, with what this image adds to it: PackMan's starting state ($2: PackMan's application, for
+# its Resources), the test bed's modules and boot file, x86run, ROBench. Used by the whole build (--root) and by the
+# disc alone (--disc-root); riscos-harddisc's postinst then installs its PackMan packages into it.
+harddisc_into () {
+  local R=$1 pm=$2 hd pst old_st m tb
+  rm -rf "$R/riscos/HardDisc4"; mkdir -p "$R/riscos"; cp -a "$HARDDISC" "$R/riscos/HardDisc4"
+  # PackMan's own state, as PackMan sets it up on first use (its Resources
+  # folder holds the starting !Packages, with PackMan's own record), with
+  # the Paths and package Sources of the Pi image (images/packman/Paths,fff, from it):
+  # riscos-harddisc's postinst installs the PackMan packages it brings
+  # (NetSurf, Folio, RDPServer, MesaLibs, RISC3D, CaCertificates) only when
+  # this is there
+  hd=$R/riscos/HardDisc4
+  mkdir -p "$hd/!Boot/Resources/!Packages" "$hd/!Boot/Choices/PackMan"
+  # (a HardDisc4 with disc layers, DISC=full, already has records of its own packages: their Status lines are kept
+  # after PackMan's own, the last line with no newline, as PackMan writes it)
+  pst="$hd/!Boot/Resources/!Packages/Status,fff"; old_st=
+  [ -f "$pst" ] && old_st=$(cat "$pst")
+  cp -a "$pm/Resources/!Packages/." "$hd/!Boot/Resources/!Packages/"
+  if [ -n "$old_st" ]; then
+    printf '%s\n' "$old_st" | while IFS=$'\t' read -r n rest; do
+      [ -n "$n" ] && ! cut -f1 "$pst" | grep -qxF "$n" || continue
+      if [ -s "$pst" ] && [ -n "$(tail -c1 "$pst")" ]; then printf '\n' >> "$pst"; fi
+      printf '%s\t%s' "$n" "$rest" >> "$pst"
+    done
+  fi
+  cp "$TOP/images/packman/Paths,fff" "$hd/!Boot/Resources/!Packages/Paths,fff"
+  cp "$TOP/harddisc/extras/Choices/PackMan/Sources,fff" "$hd/!Boot/Choices/PackMan/Sources,fff"
+  mkdir -p "$hd/!Boot/Resources/!Packages"/{Lists,Cache}
+  # the test bed's modules and the file that loads them at start-up
+  # (riscos-harddisc's postinst moves it out of PreDesk and brings it up to
+  # date): what the Pi image has in HardDisc4.TestBed (same files, by checksum)
+  tb=$hd/TestBed/Modules; mkdir -p "$tb"
+  for m in VFPSupport SoundControl WindowScroll BASICVFP SharedSound; do cp "$MODOUT/$m,ffa" "$tb/"; done
+  # the loader for x86-64 programs: in !Boot.Library; TestBed,feb sets the &FE6 run type to it at start-up
+  mkdir -p "$hd/!Boot/Library"; cp "$X86RUN" "$hd/!Boot/Library/x86run,ff8"      # (!Boot.Library: on Library$Path, so it is also a command)
+  cp "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul" "$tb/SharedULib,ffa"
+  cp "$TOP/licences/Apache-2.0" "$tb/SoundControl-Licence,fff"
+  cp "$TOP/licences/RISCOS-Open-BSD-3-Clause" "$tb/WindowScroll-Licence,fff"
+  cp "$TOP/modules/LinuxAudio/rool-sharedsound/LICENSE" "$tb/SharedSound-Licence,fff"
+  mkdir -p "$hd/Apps"; cp -a "$TOP/robench/app/!ROBench" "$hd/Apps/"; mkdir -p "$hd/Apps/!ROBench/Results"
+  cp "$TOP/harddisc/extras/Choices/Boot/PreDesk/TestBed,feb" "$hd/!Boot/Choices/Boot/PreDesk/TestBed,feb"
+}
+
 # --- inside the user namespace: the root file system ------------------------
 if [ "${1:-}" = --root ]; then
   R=$WORK/root
@@ -246,43 +290,7 @@ if [ "${1:-}" = --root ]; then
   fi
   # RISC OS on Linux's packages, with their scripts (RISC OS's files in
   # /riscos belong to uid 1000)
-  mkdir -p "$R/riscos"; cp -a "$HARDDISC" "$R/riscos/HardDisc4"
-  # PackMan's own state, as PackMan sets it up on first use (its Resources
-  # folder holds the starting !Packages, with PackMan's own record), with
-  # the Paths and package Sources of the Pi image (images/packman/Paths,fff, from it):
-  # riscos-harddisc's postinst installs the PackMan packages it brings
-  # (NetSurf, Folio, RDPServer, MesaLibs, RISC3D, CaCertificates) only when
-  # this is there
-  hd=$R/riscos/HardDisc4; pm=$ST/usr/share/riscos/packman-app/'!PackMan'
-  mkdir -p "$hd/!Boot/Resources/!Packages" "$hd/!Boot/Choices/PackMan"
-  # (a HardDisc4 with disc layers, DISC=full, already has records of its own packages: their Status lines are kept
-  # after PackMan's own, the last line with no newline, as PackMan writes it)
-  pst="$hd/!Boot/Resources/!Packages/Status,fff"; old_st=
-  [ -f "$pst" ] && old_st=$(cat "$pst")
-  cp -a "$pm/Resources/!Packages/." "$hd/!Boot/Resources/!Packages/"
-  if [ -n "$old_st" ]; then
-    printf '%s\n' "$old_st" | while IFS=$'\t' read -r n rest; do
-      [ -n "$n" ] && ! cut -f1 "$pst" | grep -qxF "$n" || continue
-      if [ -s "$pst" ] && [ -n "$(tail -c1 "$pst")" ]; then printf '\n' >> "$pst"; fi
-      printf '%s\t%s' "$n" "$rest" >> "$pst"
-    done
-  fi
-  cp "$TOP/images/packman/Paths,fff" "$hd/!Boot/Resources/!Packages/Paths,fff"
-  cp "$TOP/harddisc/extras/Choices/PackMan/Sources,fff" "$hd/!Boot/Choices/PackMan/Sources,fff"
-  mkdir -p "$hd/!Boot/Resources/!Packages"/{Lists,Cache}
-  # the test bed's modules and the file that loads them at start-up
-  # (riscos-harddisc's postinst moves it out of PreDesk and brings it up to
-  # date): what the Pi image has in HardDisc4.TestBed (same files, by checksum)
-  tb=$hd/TestBed/Modules; mkdir -p "$tb"
-  for m in VFPSupport SoundControl WindowScroll BASICVFP SharedSound; do cp "$MODOUT/$m,ffa" "$tb/"; done
-  # the loader for x86-64 programs: in !Boot.Library; TestBed,feb sets the &FE6 run type to it at start-up
-  mkdir -p "$hd/!Boot/Library"; cp "$X86RUN" "$hd/!Boot/Library/x86run,ff8"      # (!Boot.Library: on Library$Path, so it is also a command)
-  cp "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul" "$tb/SharedULib,ffa"
-  cp "$TOP/licences/Apache-2.0" "$tb/SoundControl-Licence,fff"
-  cp "$TOP/licences/RISCOS-Open-BSD-3-Clause" "$tb/WindowScroll-Licence,fff"
-  cp "$TOP/modules/LinuxAudio/rool-sharedsound/LICENSE" "$tb/SharedSound-Licence,fff"
-  mkdir -p "$hd/Apps"; cp -a "$TOP/robench/app/!ROBench" "$hd/Apps/"; mkdir -p "$hd/Apps/!ROBench/Results"
-  cp "$TOP/harddisc/extras/Choices/Boot/PreDesk/TestBed,feb" "$hd/!Boot/Choices/Boot/PreDesk/TestBed,feb"
+  harddisc_into "$R" "$ST/usr/share/riscos/packman-app/!PackMan"
   # the network's settings as rol-netd would first write them, but with no Wi-Fi country (it writes GB, which is wrong for
   # most of the places this runs): the kernel then takes the country from the access points (802.11d) and keeps to the
   # world-safe channels until it hears one. Set it in !LinuxNet (Wi-Fi: Country) or wifi_country= in /riscos/net/config.
@@ -324,7 +332,57 @@ if [ "${1:-}" = --root ]; then
   exit 0
 fi
 
+# --- inside the user namespace: the disc alone (--disc) -----------------------
+# A copy of the image, its root file system mounted with fuse2fs (in user space: no root): HardDisc4 replaced
+# (harddisc_into), then riscos-harddisc's postinst and place-packman run again in it, which put the PackMan packages
+# into the new disc (their records of the old disc's, /var/lib/riscos/packman, go first). Everything else in the image
+# (the boot partition, the kernel, the rest of the root file system, owners, set-uid bits, attributes) stays as built.
+# The copy replaces the image when it is done; the scratch directory goes however this ends.
+if [ "${1:-}" = --disc-root ]; then
+  T=$(mktemp -d "$WORK/disc.XXXXXX"); fpid=
+  disc_cleanup () {
+    umount -l "$T/root/dev" "$T/root/proc" 2>/dev/null || true
+    if [ -n "$fpid" ]; then umount "$T/root" 2>/dev/null || umount -l "$T/root" 2>/dev/null || true; wait "$fpid" 2>/dev/null || true; fi
+    rm -rf "$T"
+  }
+  trap disc_cleanup EXIT
+  cp --sparse=always "$OUTIMG" "$T/new.img"
+  mkdir "$T/root"
+  fuse2fs -f "$T/new.img" "$T/root" -o offset=$(( (START_MB + BOOT_MB) * 1048576 )) & fpid=$!
+  for _ in $(seq 50); do mountpoint -q "$T/root" && break; sleep 0.2; done
+  mountpoint -q "$T/root" || { echo "mkimage --disc: fuse2fs couldn't mount the image's root file system" >&2; exit 1; }
+  [ -x "$T/root/var/lib/dpkg/info/riscos-harddisc.postinst" ] || { echo "mkimage --disc: $OUTIMG has no riscos-harddisc" >&2; exit 1; }
+  rm -rf "$T/root/var/lib/riscos/packman"
+  harddisc_into "$T/root" "$T/root/usr/share/riscos/packman-app/!PackMan"
+  chown -R 1000:1000 "$T/root/riscos/HardDisc4"
+  mount --rbind /dev "$T/root/dev"; mount --rbind /proc "$T/root/proc"
+  in_disc () { chroot "$T/root" env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=dumb LC_ALL=C "$@"; }
+  in_disc /var/lib/dpkg/info/riscos-harddisc.postinst configure
+  in_disc sh -c '[ ! -x /usr/lib/riscos/place-packman ] || /usr/lib/riscos/place-packman'
+  umount -l "$T/root/dev"; umount -l "$T/root/proc"
+  umount "$T/root"; wait "$fpid"; fpid=
+  e2fsck -fn "$T/new.img?offset=$(( (START_MB + BOOT_MB) * 1048576 ))" >/dev/null 2>&1 ||
+    { echo "mkimage --disc: the new root file system doesn't check: the image is left as it was" >&2; exit 1; }
+  mv -f "$T/new.img" "$OUTIMG"
+  exit 0
+fi
+
 # --- outside -----------------------------------------------------------------
+# --disc: only HardDisc4 in an image already made (make image-x86_64-disc). The rest of the image is not rebuilt.
+# Needs fuse2fs (Debian and Ubuntu: the fuse2fs package).
+if [ "${1:-}" = --disc ]; then
+  [ -f "$OUTIMG" ] || { echo "mkimage --disc: no image at $OUTIMG: make the whole image first (make image-x86_64)" >&2; exit 1; }
+  for f in "$X86RUN" "$MODOUT/BASICVFP,ffa" "$MODOUT/SharedSound,ffa" "$MODOUT/SoundControl,ffa" "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul"; do
+    [ -e "$f" ] || { echo "missing $f" >&2; exit 1; }
+  done
+  [ -d "$HARDDISC" ] || { echo "missing $HARDDISC" >&2; exit 1; }
+  command -v fuse2fs >/dev/null || { echo "mkimage --disc: needs fuse2fs (the fuse2fs package)" >&2; exit 1; }
+  mkdir -p "$WORK"
+  ROOTARG=--disc-root
+else
+  ROOTARG=--root
+fi
+if [ $ROOTARG = --root ]; then   # (the whole image: its inputs, then the packages)
 for f in "$FE/init" "$QEMU" "$ROM" "$X86RUN" "$ROLPKG/tools/build.sh"; do [ -e "$f" ] || { echo "missing $f" >&2; exit 1; }; done
 [ -d "$HARDDISC" ] || { echo "missing $HARDDISC" >&2; exit 1; }
 for f in "$ROBENCH_NATIVE" "$MODOUT/BASICVFP,ffa" "$MODOUT/SharedSound,ffa" "$MODOUT/SoundControl,ffa" "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul"; do
@@ -396,12 +454,14 @@ sed -e 's/^Architecture: .*/Architecture: amd64/' -e '/^Version:/s/$/~x86.1/' "$
 chmod 644 "$R3/pkg/DEBIAN/conffiles"
 dpkg-deb --root-owner-group -Zxz --build "$R3/pkg" "$WORK/site/pool/riscos-risc3d_amd64.deb" >/dev/null
 
+fi
+
 # the root file system: in a user namespace (your subuids; see above) if this machine lets you make
 # one, else, for now, as real root with sudo (in a private mount namespace, so its mounts of /dev and
 # /proc go away with it). The second needs your password; ROOTLESS=0 goes straight to it.
 UNSHARE="unshare --map-users=auto --map-groups=auto --map-root-user --mount"
 if [ "${ROOTLESS:-1}" = 1 ] && $UNSHARE true 2> "$WORK/unshare.err"; then
-  $UNSHARE "$0" --root
+  $UNSHARE "$0" $ROOTARG
 else
   [ "${ROOTLESS:-1}" = 1 ] && echo "mkimage: no user namespace here ($(head -1 "$WORK/unshare.err")): using sudo"
   passenv=("HOME=$HOME" "PATH=$PATH" "ROOT_MB=$ROOT_MB")
@@ -411,13 +471,13 @@ else
   for v in ROOT_UUID DEV_TOOLS ROOT_PW KEEP_WORK; do   # (set by the caller or above, not by a := default)
     [ -n "${!v:-}" ] && passenv+=("$v=${!v}")
   done
-  sudo env "${passenv[@]}" unshare --mount "$0" --root
+  sudo env "${passenv[@]}" unshare --mount "$0" $ROOTARG
 fi
 
 e2fsck -fn "$OUTIMG?offset=$(( (START_MB + BOOT_MB) * 1048576 ))" 2>&1 | tail -1
 ls -lh "$OUTIMG"; du -h "$OUTIMG"
 # what was only made on the way
-if [ -z "${KEEP_WORK:-}" ]; then
+if [ $ROOTARG = --root ] && [ -z "${KEEP_WORK:-}" ]; then
   rm -rf "$WORK/stage" "$WORK/boot" "$WORK/risc3d" "$WORK/unshare.err" "$WORK/debian/amd64"
   echo "kept in $WORK: the image and the downloads ($(du -sh --exclude=riscos-x86_64.img "$WORK" | cut -f1)); KEEP_WORK=1 keeps the rest"
 fi

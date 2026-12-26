@@ -82,7 +82,7 @@ $(OUT)/!BenchARM/!RunImage,ff8: $(OUT)/obj/bench-arm-gui bench/app/run-obey
 	$(ELF2AIF) -e $< $@
 	cp bench/app/run-obey "$(OUT)/!BenchARM/!Run,feb"
 # What goes on the disc: make disc DEMO=DIR puts the demonstration programs and examples built here in DIR, a fresh
-# Demo64-x86 folder (riscos-recipes' x86-demos recipe does this; its showcase-x86_64 disc layer, with the other
+# Demo64-x86 folder (riscos-recipes' x86-demos recipe does this; its x86-apps disc layer, with the other
 # x86-64 programs, goes over HardDisc4 in riscos-linux's make harddisc-full). Files take their RISC OS type as a ",xxx"
 # suffix; the x86-64 programs are &FE6 (x86run's run type) and executable, so that they run as Linux processes too.
 #   DEMO.ReadMe, LinuxOn, LinuxOff (where x86-64 programs run), !BenchARM, !BenchX86

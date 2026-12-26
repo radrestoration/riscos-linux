@@ -22,7 +22,7 @@ file is the map. Paths are from `~/riscos/`; the three repositories are `riscos-
 | Magnetoids | `riscos-recipes/recipes/game/magnetoids/` | dpt/Magnetoids-in-C with a RISC OS host; `Demo64-x86.!Magnetoids`; needs the game's own files |
 | OpenTTD | `riscos-recipes/recipes/game/openttd/` | OpenTTD 16.0 on SDL 2 with Andrew's RISC OS Wimp driver; runs in a desktop window; `Demo64-x86.!OpenTTD` |
 | Demos, bench | `x86native/demo`, `x86native/bench` | `hello`, a Wimp window, CoreMark and the benchmark kernels; on the disc (`make disc`, riscos-recipes' `x86-demos`) |
-| The disc | `riscos-recipes/recipes/disc/showcase-x86_64/` | every x86-64 program on the disc is a recipe that installs to `Demo64-x86`; this layer puts the ones in its list (`SHOWCASE_X86`) together, and riscos-linux's `make harddisc-full` lays it over HardDisc4 with the manifest |
+| The disc | `riscos-linux/harddisc/x86-apps`, `riscos-recipes/recipes/disc/x86-apps/` | every x86-64 program on the disc is a recipe that installs to `Demo64-x86`; `harddisc/x86-apps` lists them, the x86-apps layer puts them together, and `make harddisc-full` lays it over HardDisc4 with the manifest |
 
 ## Building
 
@@ -79,9 +79,10 @@ rewrites a missing one) and marks the three packages manual (`rol-info` purges a
   the null events the observer got per quarter second while the hog computed for 4 s. In process: a run of zeros. As a Linux
   process: hundreds throughout. (The observer shows the per-program way to ask for the mode: set `X86Run$Linux`, start the task, wait
   half a second for the loader to read it, unset it.)
-- **The HardDisc4 overlay:** the image build copies the folder `OVERLAY` (default `out/x86_64/harddisc`, laid out as HardDisc4 is) over
-  HardDisc4 at the end, so anything put there is in the image. `make -C x86native overlay` (run by `make image-x86_64`) fills it with `Demo64-x86/` (`!BenchARM`, `!BenchX86`, `!OpenTTD`, `!NetSurf`, `!Paint`, `!Magnetoids`, whichever are built, and a ReadMe) and `TestBed/x86native/` (the test programs,
-  modules, `LinuxOn`/`LinuxOff`). Verified 20 Dec in a booted image.
+- **The disc's x86-64 programs:** there is no overlay any more. Each program in `HardDisc4.Demo64-x86` is a
+  riscos-recipes recipe; `harddisc/x86-apps` lists them, and `make harddisc-full` (`DISC=full`) lays them over HardDisc4
+  as the `x86-apps` layer, with everything in `manifest.tsv`. `make image-x86_64-disc` puts a changed disc into the
+  image already made, without building the rest again.
 - **The image** is built in `out/x86_64/build` (`WORK=`), not `/tmp`: on this machine `/tmp` is RAM, and the
   image, its root tree and the downloads came to 2.3 GB there. `make run-x86_64` and the tests find it there (or
   at the old `/tmp/riscos-x86_64-build` if that is all there is). When it is made, `mkimage-x86_64.sh` removes its
