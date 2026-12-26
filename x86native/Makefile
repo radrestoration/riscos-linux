@@ -75,31 +75,18 @@ $(OUT)/!BenchARM/!RunImage,ff8: $(OUT)/obj/bench-arm-gui bench/app/run-obey
 	mkdir -p $(OUT)/!BenchARM
 	$(ELF2AIF) -e $< $@
 	cp bench/app/run-obey "$(OUT)/!BenchARM/!Run,feb"
-# What goes on the disc: make disc DEMO=DIR puts the demonstration programs and examples built here in DIR, a fresh
-# Demo64-x86 folder (riscos-recipes' x86-demos recipe does this; its x86-apps disc layer, with the other
-# x86-64 programs, goes over HardDisc4 in riscos-linux's make harddisc-full). Files take their RISC OS type as a ",xxx"
-# suffix; the x86-64 programs are &FE6 (x86run's run type) and executable, so that they run as Linux processes too.
+# What goes on the disc: make disc DEMO=DIR puts the demonstration programs built here in DIR, a fresh Demo64-x86
+# folder (riscos-recipes' x86-demos recipe does this; its x86-apps disc layer, with the other x86-64 programs, goes
+# over HardDisc4 in riscos-linux's make harddisc-full). Files take their RISC OS type as a ",xxx" suffix; !BenchX86's
+# !RunImage is &FE6 (x86run's run type).
 #   DEMO.ReadMe, LinuxOn, LinuxOff (where x86-64 programs run), !BenchARM, !BenchX86
-#   DEMO.Examples: hello and wimp (the smallest programs), Modules.X86Test (a module in x86-64 code), ProxyDemo (a
-#   Wimp task as a Linux process), and Linux: the benchmark's two programs for Linux on this machine (*Linux runs them)
-X86GCC = $(RCD_DIR)/toolchain/env-x86_64/bin/x86_64-unknown-riscos-gcc
 disc: all
 	@test -n "$(DEMO)" || { echo "make disc DEMO=DIR: where to put the Demo64-x86 folder" >&2; exit 1; }
-	@test -x "$(X86GCC)" || { echo "no $(X86GCC): build riscos-crossdev's x86-64 toolchain" >&2; exit 1; }
-	rm -rf "$(DEMO)"; mkdir -p "$(DEMO)/Examples/Modules" "$(DEMO)/Examples/ProxyDemo" "$(DEMO)/Examples/Linux"
+	rm -rf "$(DEMO)"; mkdir -p "$(DEMO)"
 	cp demo-readme.txt "$(DEMO)/ReadMe,fff"
 	cp scripts/LinuxOn,feb scripts/LinuxOff,feb "$(DEMO)/"
 	cp -a "$(OUT)/!BenchARM" "$(OUT)/!BenchX86" "$(DEMO)/"
 	mv "$(DEMO)/!BenchX86/!RunImage" "$(DEMO)/!BenchX86/!RunImage,fe6"
-	install -m755 $(OUT)/hello "$(DEMO)/Examples/hello,fe6"
-	install -m755 $(OUT)/wimp "$(DEMO)/Examples/wimp,fe6"
-	cp $(OUT)/modules/X86Test,ffa "$(DEMO)/Examples/Modules/"
-	$(X86GCC) -m64 -O2 tests/wimp/proxy-hog.c -o "$(DEMO)/Examples/ProxyDemo/proxyhog,fe6"
-	$(X86GCC) -m64 -O2 tests/wimp/proxy-observer.c -o "$(DEMO)/Examples/ProxyDemo/observer,fe6"
-	chmod 755 "$(DEMO)/Examples/ProxyDemo/proxyhog,fe6" "$(DEMO)/Examples/ProxyDemo/observer,fe6"
-	cp tests/wimp/proxy-demo/* "$(DEMO)/Examples/ProxyDemo/"
-	install -m755 $(OUT)/bench-linux $(OUT)/cm-linux "$(DEMO)/Examples/Linux/"
-	cp examples-readme.txt "$(DEMO)/Examples/ReadMe,fff"
 .PHONY: disc
 clean:
 	rm -rf $(OUT)

@@ -13,9 +13,6 @@ have the next ones run as Linux processes of their own instead (they then
 multitask with the desktop even while they compute), and LinuxOff to go
 back. The setting lasts until the next reset.
 
-Examples holds the smallest x86-64 programs, an x86-64 module and a
-demonstration of a Wimp task as a Linux process: see its ReadMe.
-
 Which programs are here is chosen when the disc is built (the list is
 harddisc/x86-apps in riscos-linux); each comes from a recipe of its own, and
 the disc's manifest lists every file with its licence.
