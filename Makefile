@@ -10,7 +10,8 @@
 #                    not part of all: it clones riscos-unixlib and GCCSDK)
 #   make harddisc    out/harddisc/HardDisc4 (downloaded, unpacked in RISC OS)
 #   make harddisc-full  out/harddisc-full/HardDisc4: HardDisc4 with riscos-recipes'
-#                    disc layers over it (LAYERS, default rpi-extras rpi-image; RECIPES_DIR)
+#                    disc layers over it (LAYERS, default rpi-extras rpi-image
+#                    showcase-x86_64; RECIPES_DIR)
 #   make basicvfp    out/modules/BASICVFP,ffa (from RISC OS Open's Pi ROM)
 #   make programs    the test programs -> out/tests
 #   make check       tests/run.sh
@@ -37,8 +38,9 @@ RISCOS_TOOLCHAIN ?= $(RCD_DIR)/toolchain/env
 export RISCOS_TOOLCHAIN
 
 # Which hard disc the x86-64 image gets: DISC=harddisc4 (RISC OS Open's HardDisc4, the default) or DISC=full
-# (harddisc-full: HardDisc4 with riscos-recipes' disc layers). Either way the overlay (the x86-64 demo programs,
-# x86native's make overlay) goes over it last.
+# (harddisc-full: HardDisc4 with riscos-recipes' disc layers, LAYERS below). The x86-64 programs (Demo64-x86) are a
+# layer, showcase-x86_64: nothing else is copied onto the disc. Only the x86-64 programs, say:
+#   make image-x86_64 DISC=full LAYERS=showcase-x86_64
 DISC ?= harddisc4
 ifeq ($(DISC),harddisc4)
   HD_DIR := out/harddisc/HardDisc4
@@ -121,7 +123,7 @@ image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) modules
 	mkdir -p out/pirom
 	$(MAKE) basicvfp
-	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) overlay
+	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh
 X86_RUN_DISK ?= $(CURDIR)/out/x86_64/run.qcow2
 # the image is built first when it is not there (after make clean, say)
@@ -183,10 +185,13 @@ out/harddisc/HardDisc4: harddisc/HD4 harddisc/fetch.sh harddisc/xattr2comma.py |
 # with its package, version and licence.
 RECIPES_DIR ?= $(abspath ../riscos-recipes)
 RECIPES_TARGET ?= x86_64-x32
-LAYERS ?= rpi-extras rpi-image
+# showcase-x86_64 is the x86-64 programs, in Demo64-x86: which ones is its recipe's list (SHOWCASE_X86, below).
+LAYERS ?= rpi-extras rpi-image showcase-x86_64
+# The x86-64 programs the showcase-x86_64 layer holds (riscos-recipes' names; empty: the layer's own default list)
+SHOWCASE_X86 ?=
 # (rpi-image reads the RISC OS Pi image's FileCore disc in RISC OS on Linux: this repository's qemu, ROM and SCSILinux)
 harddisc-full: out/harddisc/HardDisc4 modules
-	cd $(RECIPES_DIR) && RL_DIR=$(CURDIR) ./rr build -t $(RECIPES_TARGET) $(LAYERS)
+	cd $(RECIPES_DIR) && RL_DIR=$(CURDIR) SHOWCASE_X86="$(SHOWCASE_X86)" ./rr build -t $(RECIPES_TARGET) $(LAYERS)
 	BASE_NAME=$$(grep -v "^#" harddisc/HD4 | cut -d" " -f1) \
 	  harddisc/combine.sh out/harddisc/HardDisc4 out/harddisc-full/HardDisc4 harddisc/exclude \
 	  $(foreach l,$(LAYERS),$(RECIPES_DIR)/out/$(RECIPES_TARGET)/pkg/$(l)/disc/$(l))

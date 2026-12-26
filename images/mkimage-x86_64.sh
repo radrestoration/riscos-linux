@@ -36,7 +36,6 @@
 #   ROM        RISCOS.IMG (default out/rom/RISCOS.IMG: the one rom/ROM names, make rom)
 #   HARDDISC   HardDisc4 (default out/harddisc/HardDisc4: RISC OS Open's, set up by harddisc/fetch.sh, make harddisc)
 #   MODOUT     the RISC OS modules built (default $TOP/out/modules; make modules basicvfp)
-#   OVERLAY    a folder laid out as HardDisc4, copied over it at the end (default out/x86_64/harddisc; x86native: make overlay)
 #   ROBENCH_NATIVE   robench/'s native build (make -C robench native RCD_DIR=...)
 #   RISC3D     riscos-risc3d (rol-3d and the package files; default ~/riscos/riscos-risc3d)
 #   RCD_DIR    riscos-crossdev (its SharedUnixLibrary goes in HardDisc4.TestBed)
@@ -47,7 +46,7 @@ set -euo pipefail
 : "${RCD_DIR:=$HOME/riscos/riscos-crossdev}" "${ROLPKG:=$HOME/riscos/riscos-rolpkg}" "${MODOUT:=$TOP/out/modules}"
 : "${ROM:=$TOP/out/rom/RISCOS.IMG}" "${HARDDISC:=$TOP/out/harddisc/HardDisc4}"
 : "${RISC3D:=$HOME/riscos/riscos-risc3d}" "${OUTIMG:=$WORK/riscos-x86_64.img}" "${ROBENCH_NATIVE:=$TOP/robench/out/robench-native}"
-: "${X86RUN:=$TOP/x86native/out/x86run,ff8}" "${OVERLAY:=$TOP/out/x86_64/harddisc}"
+: "${X86RUN:=$TOP/x86native/out/x86run,ff8}"
 : "${V_ROM:=5.31-49}" "${V_SUPPORT:=1.0.0106-1~x86.1}" "${V_PRINT:=1.0.0090-1~x86.1}"
 : "${SITE_URL:=https://adyoull.github.io/riscos-rolpkg}"
 : "${DEBIAN_ROOTFS_URL:=https://github.com/debuerreotype/docker-debian-artifacts/raw/dist-amd64/trixie/slim/oci/blobs/rootfs.tar.gz}"
@@ -56,7 +55,7 @@ QEMU=$TOP/out/bin/qemu-arm-riscos-static
 DISKID=5249534f
 ROOT_UUID=${ROOT_UUID:-$(uuidgen)}
 START_MB=1; BOOT_MB=128; ROOT_MB=${ROOT_MB:-3072}
-export ROOT_UUID OVERLAY X86RUN RISC3D ROBENCH_NATIVE RCD_DIR ST TOP WORK ROLPKG MODOUT ROM HARDDISC OUTIMG V_ROM V_SUPPORT V_PRINT SITE_URL FE QEMU DISKID START_MB BOOT_MB ROOT_MB
+export ROOT_UUID X86RUN RISC3D ROBENCH_NATIVE RCD_DIR ST TOP WORK ROLPKG MODOUT ROM HARDDISC OUTIMG V_ROM V_SUPPORT V_PRINT SITE_URL FE QEMU DISKID START_MB BOOT_MB ROOT_MB
 
 
 # the disk: the MBR, the FAT partition from a directory, the root file system from an image of it (done inside the
@@ -284,8 +283,6 @@ if [ "${1:-}" = --root ]; then
   cp "$TOP/modules/LinuxAudio/rool-sharedsound/LICENSE" "$tb/SharedSound-Licence,fff"
   mkdir -p "$hd/Apps"; cp -a "$TOP/robench/app/!ROBench" "$hd/Apps/"; mkdir -p "$hd/Apps/!ROBench/Results"
   cp "$TOP/harddisc/extras/Choices/Boot/PreDesk/TestBed,feb" "$hd/!Boot/Choices/Boot/PreDesk/TestBed,feb"
-  # the overlay: whatever is in it (out/x86_64/harddisc: x86native's `make overlay`, and anything else) goes over HardDisc4
-  if [ -d "$OVERLAY" ]; then cp -a "$OVERLAY/." "$hd/"; echo "mkimage: HardDisc4 overlay from $OVERLAY: $(du -sh "$OVERLAY" | cut -f1)" >&2; fi
   # the network's settings as rol-netd would first write them, but with no Wi-Fi country (it writes GB, which is wrong for
   # most of the places this runs): the kernel then takes the country from the access points (802.11d) and keeps to the
   # world-safe channels until it hears one. Set it in !LinuxNet (Wi-Fi: Country) or wifi_country= in /riscos/net/config.

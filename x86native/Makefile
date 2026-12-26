@@ -18,9 +18,15 @@ X86FLAGS = -O2 -fPIE -pie -nostdlib -ffreestanding -fno-stack-protector \
   -Wl,--no-dynamic-linker -Wl,-z,norelro -Wl,--build-id=none -Wl,-e,rox_start
 
 all: $(OUT)/x86run,ff8 $(OUT)/hello $(OUT)/wimp bench benchgui scripts modules
-# Obey files for the shared folder (LinuxOn / LinuxOff: x86run's X86Run$Linux)
-scripts: | $(OUT)
+# Obey files for the shared folder (LinuxOn / LinuxOff: x86run's X86Run$Linux), and the Utility they show their
+# message with (scripts/message.s: a desktop message box, not a command window)
+scripts: $(OUT)/Message,ffc | $(OUT)
 	cp scripts/LinuxOn,feb scripts/LinuxOff,feb $(OUT)/
+$(OUT)/Message,ffc: scripts/message.s | $(OUT) riscos-toolchain-present
+	mkdir -p $(OUT)/obj
+	$(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-as -o $(OUT)/obj/message.o $<
+	test -z "$$($(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-objdump -r $(OUT)/obj/message.o | grep R_ARM)"
+	$(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-objcopy -O binary $(OUT)/obj/message.o $@
 .PHONY: scripts modules
 # RISC OS modules in x86-64 code (modules/README.md): the example, X86Test
 modules: | $(OUT)
@@ -75,34 +81,32 @@ $(OUT)/!BenchARM/!RunImage,ff8: $(OUT)/obj/bench-arm-gui bench/app/run-obey
 	mkdir -p $(OUT)/!BenchARM
 	$(ELF2AIF) -e $< $@
 	cp bench/app/run-obey "$(OUT)/!BenchARM/!Run,feb"
-# What goes into the images' HardDisc4: the image build copies the folder OVERLAY (out/x86_64/harddisc in riscos-linux,
-# laid out as HardDisc4 is: anything else can be put there too) over HardDisc4 at the end. This fills it with the
-# demonstration programs (Demo64-x86) and the test programs, scripts and modules (TestBed/x86native) built here.
-OVERLAY ?= $(abspath ../out/x86_64/harddisc)
-NETSURF ?= $(RCD_DIR)/toolchain/work-x86_64/netsurf/out/!NetSurf
-MAGNETOIDS ?= ports/magnetoids/out/!Magnetoids
-PAINT ?= $(RCD_DIR)/toolchain/work-x86_64/paint/out/!Paint
-overlay: all
-	# the x86-64 demonstration programs, in HardDisc4.Demo64-x86 ("Demo 64-x86": RISC OS names take no space),
-	# with its ReadMe; Apps.x86 and the three in Apps are where they were before (removed, so an old overlay
-	# doesn't keep a second copy)
-	rm -rf $(OVERLAY)/Apps/x86 $(OVERLAY)/Apps/!BenchARM $(OVERLAY)/Apps/!BenchX86 $(OVERLAY)/Apps/!OpenTTD
-	mkdir -p $(OVERLAY)/Demo64-x86 $(OVERLAY)/TestBed/x86native
-	cp demo-readme.txt $(OVERLAY)/Demo64-x86/ReadMe,fff
-	for a in '!BenchARM' '!BenchX86' '!OpenTTD'; do [ -d "$(OUT)/$$a" ] && rsync -a --exclude=OpenTTDlog --exclude=OpenTTDout "$(OUT)/$$a" $(OVERLAY)/Demo64-x86/; done; true
-	# NetSurf (toolchain/x86_64/netsurf: build.sh, templates.sh, package.sh); the ARM one stays in Apps.Network
-	if [ -d '$(NETSURF)' ]; then rsync -a --delete '$(NETSURF)' $(OVERLAY)/Demo64-x86/; fi
-	# !Paint (riscos-crossdev toolchain/x86_64/paint)
-	if [ -d '$(PAINT)' ]; then rsync -a --delete '$(PAINT)' $(OVERLAY)/Demo64-x86/; fi
-	# Magnetoids (ports/magnetoids/build.sh)
-	if [ -d '$(MAGNETOIDS)' ]; then rsync -a --delete '$(MAGNETOIDS)' $(OVERLAY)/Demo64-x86/; fi
-	mkdir -p $(OVERLAY)/TestBed/x86native/ProxyDemo
-	if [ -x "$(RCD_DIR)/toolchain/env-x86_64/bin/x86_64-unknown-riscos-gcc" ]; then \
-	  $(RCD_DIR)/toolchain/env-x86_64/bin/x86_64-unknown-riscos-gcc -m64 -O2 tests/wimp/proxy-hog.c -o $(OVERLAY)/TestBed/x86native/ProxyDemo/proxyhog && \
-	  $(RCD_DIR)/toolchain/env-x86_64/bin/x86_64-unknown-riscos-gcc -m64 -O2 tests/wimp/proxy-observer.c -o $(OVERLAY)/TestBed/x86native/ProxyDemo/observer && \
-	  cp tests/wimp/proxy-demo/* $(OVERLAY)/TestBed/x86native/ProxyDemo/; fi
-	cp -a $(OUT)/hello $(OUT)/wimp $(OUT)/bench-linux $(OUT)/cm-linux $(OUT)/modules $(OUT)/LinuxOn,feb $(OUT)/LinuxOff,feb $(OVERLAY)/TestBed/x86native/
-.PHONY: overlay
+# What goes on the disc: make disc DEMO=DIR puts the demonstration programs and examples built here in DIR, a fresh
+# Demo64-x86 folder (riscos-recipes' x86-demos recipe does this; its showcase-x86_64 disc layer, with the other
+# x86-64 programs, goes over HardDisc4 in riscos-linux's make harddisc-full). Files take their RISC OS type as a ",xxx"
+# suffix; the x86-64 programs are &FE6 (x86run's run type) and executable, so that they run as Linux processes too.
+#   DEMO.ReadMe, LinuxOn, LinuxOff (where x86-64 programs run), !BenchARM, !BenchX86
+#   DEMO.Examples: hello and wimp (the smallest programs), Modules.X86Test (a module in x86-64 code), ProxyDemo (a
+#   Wimp task as a Linux process), and Linux: the benchmark's two programs for Linux on this machine (*Linux runs them)
+X86GCC = $(RCD_DIR)/toolchain/env-x86_64/bin/x86_64-unknown-riscos-gcc
+disc: all
+	@test -n "$(DEMO)" || { echo "make disc DEMO=DIR: where to put the Demo64-x86 folder" >&2; exit 1; }
+	@test -x "$(X86GCC)" || { echo "no $(X86GCC): build riscos-crossdev's x86-64 toolchain" >&2; exit 1; }
+	rm -rf "$(DEMO)"; mkdir -p "$(DEMO)/Examples/Modules" "$(DEMO)/Examples/ProxyDemo" "$(DEMO)/Examples/Linux"
+	cp demo-readme.txt "$(DEMO)/ReadMe,fff"
+	cp scripts/LinuxOn,feb scripts/LinuxOff,feb $(OUT)/Message,ffc "$(DEMO)/"
+	cp -a "$(OUT)/!BenchARM" "$(OUT)/!BenchX86" "$(DEMO)/"
+	mv "$(DEMO)/!BenchX86/!RunImage" "$(DEMO)/!BenchX86/!RunImage,fe6"
+	install -m755 $(OUT)/hello "$(DEMO)/Examples/hello,fe6"
+	install -m755 $(OUT)/wimp "$(DEMO)/Examples/wimp,fe6"
+	cp $(OUT)/modules/X86Test,ffa "$(DEMO)/Examples/Modules/"
+	$(X86GCC) -m64 -O2 tests/wimp/proxy-hog.c -o "$(DEMO)/Examples/ProxyDemo/proxyhog,fe6"
+	$(X86GCC) -m64 -O2 tests/wimp/proxy-observer.c -o "$(DEMO)/Examples/ProxyDemo/observer,fe6"
+	chmod 755 "$(DEMO)/Examples/ProxyDemo/proxyhog,fe6" "$(DEMO)/Examples/ProxyDemo/observer,fe6"
+	cp tests/wimp/proxy-demo/* "$(DEMO)/Examples/ProxyDemo/"
+	install -m755 $(OUT)/bench-linux $(OUT)/cm-linux "$(DEMO)/Examples/Linux/"
+	cp examples-readme.txt "$(DEMO)/Examples/ReadMe,fff"
+.PHONY: disc
 clean:
 	rm -rf $(OUT)
 .PHONY: all bench benchgui clean

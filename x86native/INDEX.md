@@ -19,9 +19,10 @@ file is the map. Paths are from `~/riscos/`; the three repositories are `riscos-
 | NetSurf | `riscos-crossdev/toolchain/x86_64/netsurf/` | NetSurf master (RISC OS frontend, OSLib) built for x86-64 (`-mx32`) with its libraries (libcss, libdom, hubbub, libpng, jpeg, expat, c-ares...), window Templates made by CCres run in the VM; starts in the desktop and passes `tests/desktop.sh` (windows, resources, PNG icon). network works too (libcurl + OpenSSL: http and https, tested), JavaScript (Duktape, off unless `enable_javascript:1` in Choices) and WebP, in the image as `Demo64-x86.!NetSurf`; see its `README.md` |
 | Libraries | `riscos-recipes/` | recipes (`rr build`, `rr pack`) for the libraries x86-64 programs use; one target file per processor (only `x86_64-x32` so far); see its `README.md` |
 | Modules | `riscos-linux/x86native/modules/` | RISC OS modules written in x86-64 code: `mkx86mod.py` makes a normal module (an ARM shim with the ELF embedded), `x86mod.h`/`runtime/` for the C side, `examples/x86test/`; qemu's `NativeSupport_X86ModuleLoad/Free` (&5AF47/&5AF48) load the ELF as a parked native context that the shim calls with `X86Call`. See `modules/README.md` |
-| Magnetoids | `riscos-linux/x86native/ports/magnetoids/` | dpt/Magnetoids-in-C with a RISC OS host; `Demo64-x86.!Magnetoids`; needs the game's own files; see its `README.md` |
-| OpenTTD | `riscos-linux/x86native/ports/openttd/` | OpenTTD 16.0 on SDL 2 with Andrew's RISC OS Wimp driver; runs in a desktop window |
-| Demos, bench | `x86native/demo`, `x86native/bench` | `hello`, a Wimp window, CoreMark and the benchmark kernels |
+| Magnetoids | `riscos-recipes/recipes/game/magnetoids/` | dpt/Magnetoids-in-C with a RISC OS host; `Demo64-x86.!Magnetoids`; needs the game's own files |
+| OpenTTD | `riscos-recipes/recipes/game/openttd/` | OpenTTD 16.0 on SDL 2 with Andrew's RISC OS Wimp driver; runs in a desktop window; `Demo64-x86.!OpenTTD` |
+| Demos, bench | `x86native/demo`, `x86native/bench` | `hello`, a Wimp window, CoreMark and the benchmark kernels; on the disc (`make disc`, riscos-recipes' `x86-demos`) |
+| The disc | `riscos-recipes/recipes/disc/showcase-x86_64/` | every x86-64 program on the disc is a recipe that installs to `Demo64-x86`; this layer puts the ones in its list (`SHOWCASE_X86`) together, and riscos-linux's `make harddisc-full` lays it over HardDisc4 with the manifest |
 
 ## Building
 
@@ -29,7 +30,7 @@ file is the map. Paths are from `~/riscos/`; the three repositories are `riscos-
     riscos-crossdev/toolchain/x86_64/unixlib/build.sh -m64; unixlib/build.sh -mx32; unixlib/install.sh all   # rebuild both after a change
     riscos-crossdev/toolchain/x86_64/check-isolation.sh  # the compiler never looks at the host's headers or libraries
     make -C riscos-linux/x86native                        # x86run, demos, bench
-    riscos-linux/x86native/ports/openttd/x86/make-app.sh  # (after build-openttd, which builds its libraries from riscos-recipes) !OpenTTD
+    riscos-recipes/rr build openttd                     # !OpenTTD (and its libraries); the other programs on the disc likewise
 
 GCC has to be rebuilt after UnixLib's headers are first installed (C++), and again if its patches
 change; `build.sh gcc` does both languages and both ABIs.
@@ -118,12 +119,12 @@ and each series has a generator, so that a change is made in one place and the p
 | `.../unixlib-07-sound.patch` | UnixLib | `/dev/dsp` over SharedSound: `x86/ssound.c`, an ARM handler (`ss-handler.s`, assembled into `ss-handler.h` by `ss-handler.sh`) that reads a ring buffer, `sound/dsp.c` compiled for x86, DigitalRenderer stubbed |
 | `.../unixlib-09-process-memory.patch` | UnixLib | in Linux-process mode `mmap` fails (RISC OS-made memory isn't in the child); the heap is the shared region (in `x86/start.c`, unixlib-03) |
 | `.../unixlib-08-libc-fixes.patch` | UnixLib | `wchar.h` in C++, a clearer redirection error (for upstream) |
-| `ports/openttd/x86/patches/x86-01-pointers.patch` | OpenTTD 16.0 | a pointer cast to `int` in the Wimp icon block |
+| `riscos-recipes/recipes/game/openttd/files/x86-01-pointers.patch` | OpenTTD 16.0 | a pointer cast to `int` in the Wimp icon block |
 
 Regenerating: GCC and binutils `toolchain/x86_64/patches/mkpatches.py` (new files are in
 `toolchain/x86_64/src/`); UnixLib edit `toolchain/work-x86_64/unixlib/src` and run
 `unixlib/mkpatch.py` (it refuses a changed file that belongs to no patch). Upstream OpenTTD patches
-that this port leaves out, with reasons: `ports/openttd/x86/patches/skipped-upstream`.
+that this port leaves out, with reasons: the comment in `riscos-recipes/recipes/game/openttd/recipe.sh`.
 
 ## Tests
 
@@ -139,8 +140,8 @@ that this port leaves out, with reasons: `ports/openttd/x86/patches/skipped-upst
 | Linux process | `LINUXPROC=<heap MB, or 1> QEMU=<qemu> unixlib/tests/run.sh process` (any test: the variable runs it that way) | the program is a separate Linux process (`raw getpid`/`getppid` differ from qemu's), RISC OS reads its stack, heap and data buffers and writes into its heap. All tests pass this way, `callback` included; `threads`, `cxxthreads` and `sound` need `LINUXPROC=384` (heap) |
 | Reverse gate | `QEMU=<qemu> unixlib/tests/run.sh callback` | OS_AddCallBack into the program (with a SWI inside), and OS_CallEvery calling it while it computes. Needs a qemu with `X86Call`: `QEMU=` copies it to the job disk, which an image made after 20 Dec 2026 runs in place of its own. Routines for `OS_CallEvery`: R0 = interval, R1 = routine, R2 = R12 |
 | Toolchain isolation | `toolchain/x86_64/check-isolation.sh` | sysroot, include and library search paths, target macros, an x32 object |
-| SDL audio | `ports/openttd/x86/tests/sdlaudio.c` (build as in its header, run with the sound modules loaded, see `unixlib/tests/sound.cmd`) | SDL's OSS driver over `/dev/dsp`, its audio thread, the callback rate |
-| OpenTTD, headless | `ports/openttd/x86/stage-run.sh`, then `run-vm.sh` with `openttd -v null:ticks=N -g` | map generation, a game year, a save |
+| SDL audio | `riscos-recipes/recipes/game/openttd/tests/sdlaudio.c` (build as in its header, run with the sound modules loaded, see `unixlib/tests/sound.cmd`) | SDL's OSS driver over `/dev/dsp`, its audio thread, the callback rate |
+| OpenTTD, headless | `rr build openttd`, then `run-vm.sh` with `openttd -v null:ticks=N -g` and the application's `baseset` and `lang` | map generation, a game year, a save |
 
 ## Linux-process mode (milestone 1, 20 Dec 2026)
 

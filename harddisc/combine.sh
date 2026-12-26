@@ -4,7 +4,8 @@
 # trees laid out as HardDisc4 is, filetypes as ",xxx" suffixes). The base always wins:
 #  - an application (a "!" directory) comes from a layer only if no application of that name is already there,
 #    anywhere; it then comes whole, at the layer's path (in Documents, Programming and Sources, where they are
-#    examples, only if nothing is at that path);
+#    examples, and in Demo64-x86, where the x86-64 programs are beside their ARM versions, only if nothing is at that
+#    path);
 #  - everything else is added only where nothing of that name is there already, file by file: that includes what is
 #    in !Boot, !System, !Fonts and !Scrap, which hold what many packages share (modules, fonts) and are merged, not
 #    taken whole;
@@ -44,7 +45,10 @@ excluded() {   # relative-path name
 
 # example programs in books and source folders (Documents, Programming, Sources) are not installed applications: a
 # name there that is elsewhere already (a tutorial's !Munchie, one for each step) is still added, at its own path
-docs() { case $1 in Documents/*|Programming/*|Sources/*) return 0 ;; *) return 1 ;; esac; }
+docs() { case $1 in Documents/*|Programming/*|Sources/*|Demo64-x86/*) return 0 ;; *) return 1 ;; esac; }
+# the x86-64 versions of programs (Demo64-x86, the showcase-x86_64 layer) are not the ARM application of that name:
+# they don't keep a later layer's ARM one off the disc
+x86demo() { case $1 in Demo64-x86/*) return 0 ;; *) return 1 ;; esac; }
 
 # the shared directories, merged file by file (as find tests)
 shared="-name !Boot -o -name !System -o -name !Fonts -o -name !Scrap -o -name !Packages"
@@ -65,7 +69,7 @@ for layer in "$@"; do
     elif [ -n "${have[$n]:-}" ] && ! docs "$rel"; then echo "kept base $rel (there is a $n already)" >> "$log"
     elif [ -e "$tmp/$rel" ]; then echo "kept base $rel" >> "$log"
     else
-      mkdir -p "$tmp/$(dirname "$rel")"; cp -a "$layer/$rel" "$tmp/$rel"; have[$n]=1
+      mkdir -p "$tmp/$(dirname "$rel")"; cp -a "$layer/$rel" "$tmp/$rel"; x86demo "$rel" || have[$n]=1
       echo "added     $rel" >> "$log"; printf '%s\t%s/\n' "$layer" "$rel" >> "$added"
     fi
   done < <(cd "$layer" && find . -type d \( $shared \) -o -type d -name '!*' -print0 -prune)

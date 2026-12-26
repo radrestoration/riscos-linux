@@ -17,5 +17,5 @@ $(OUT):
 $(OUT)/x86test.elf: examples/x86test/x86test.c runtime/x86mod.c include/x86mod.h ../include/rox.h | $(OUT)
 	$(X86CC) $(MODFLAGS) -o $@ examples/x86test/x86test.c runtime/x86mod.c
 $(OUT)/X86Test,ffa: $(OUT)/x86test.elf examples/x86test/x86test.json mkx86mod.py
-	./mkx86mod.py examples/x86test/x86test.json $(OUT)/x86test.elf -o $@
+	ARM=$(RCD_DIR)/toolchain/env/bin/arm-riscos-gnueabihf ./mkx86mod.py examples/x86test/x86test.json $(OUT)/x86test.elf -o $@
 .PHONY: all

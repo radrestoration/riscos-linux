@@ -1,12 +1,11 @@
 #!/bin/bash
 # Says what the x86-64 build and its tests leave on the disk, and with --do removes it.
-#   x86native/clean.sh [--do] [tests] [image] [qemu] [openttd] [toolchain] [all]
+#   x86native/clean.sh [--do] [tests] [image] [qemu] [toolchain] [all]
 # Without --do nothing is removed: each kind is listed with its size. With no kind: tests, image, qemu.
 #   tests      the test scripts' temporary directories (out/x86_64/test-tmp, or TESTTMP)
 #   image      what the image build left in its work directory (WORK; out/x86_64/build): the intermediates
 #              and the downloads, but not the image itself (`image-all` removes that too)
 #   qemu       qemu's unpacked and built sources (qemu/work: `qemu/build.sh` makes them again; the binary stays in out/bin)
-#   openttd    OpenTTD's and SDL's build trees (x86native/ports/openttd/work: its downloads are kept)
 #   toolchain  the compiler's build trees (riscos-crossdev/toolchain/work-x86_64: GCC, binutils; not UnixLib's, which
 #              the patch series is made in). The installed toolchain (env-x86_64) is not touched; to build GCC again
 #              takes about an hour.
@@ -19,7 +18,7 @@ RCD=${RCD_DIR:-$HOME/riscos/riscos-crossdev}
 do_it=0; kinds=()
 for a in "$@"; do case $a in --do) do_it=1;; *) kinds+=("$a");; esac; done
 [ ${#kinds[@]} = 0 ] && kinds=(tests image qemu)
-[[ " ${kinds[*]} " == *" all "* ]] && kinds=(tests image qemu openttd toolchain)   # (not the image itself: image-all)
+[[ " ${kinds[*]} " == *" all "* ]] && kinds=(tests image qemu toolchain)   # (not the image itself: image-all)
 total=0
 declare -A seen
 size_of() { du -sk -- "$1" 2>/dev/null | cut -f1; }
@@ -43,8 +42,6 @@ for kind in "${kinds[@]}"; do
                   "$WORK/unshare.err" "$WORK/debian/amd64" "$WORK/aptcache" "$WORK/grubout" ;;
     image-all) remove "$WORK" /tmp/riscos-x86_64-build ;;
     qemu) remove "$TOP/qemu/work" ;;
-    openttd) w=$TOP/x86native/ports/openttd/work
-             remove "$w"/openttd-* "$w"/deps-* "$w"/orig-* "$w"/app-* "$w"/run-* "$w"/*.log ;;
     toolchain) w=$RCD/toolchain/work-x86_64
                remove "$w"/gcc-16.2.0 "$w"/gcc-build "$w"/binutils-2.45.1 "$w"/binutils-build "$w"/*.log ;;
     *) echo "  unknown kind '$kind'" >&2; exit 1;;
