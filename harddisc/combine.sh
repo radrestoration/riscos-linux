@@ -46,7 +46,7 @@ excluded() {   # relative-path name
 # example programs in books and source folders (Documents, Programming, Sources) are not installed applications: a
 # name there that is elsewhere already (a tutorial's !Munchie, one for each step) is still added, at its own path
 docs() { case $1 in Documents/*|Programming/*|Sources/*|Demo64-x86/*) return 0 ;; *) return 1 ;; esac; }
-# the x86-64 versions of programs (Demo64-x86, the showcase-x86_64 layer) are not the ARM application of that name:
+# the x86-64 versions of programs (Demo64-x86, the x86-apps layer) are not the ARM application of that name:
 # they don't keep a later layer's ARM one off the disc
 x86demo() { case $1 in Demo64-x86/*) return 0 ;; *) return 1 ;; esac; }
 

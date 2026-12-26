@@ -11,7 +11,7 @@
 #   make harddisc    out/harddisc/HardDisc4 (downloaded, unpacked in RISC OS)
 #   make harddisc-full  out/harddisc-full/HardDisc4: HardDisc4 with riscos-recipes'
 #                    disc layers over it (LAYERS, default rpi-extras rpi-image
-#                    showcase-x86_64; RECIPES_DIR)
+#                    x86-apps; the x86-64 programs: harddisc/x86-apps; RECIPES_DIR)
 #   make basicvfp    out/modules/BASICVFP,ffa (from RISC OS Open's Pi ROM)
 #   make programs    the test programs -> out/tests
 #   make check       tests/run.sh
@@ -37,11 +37,11 @@ export RCD_DIR
 RISCOS_TOOLCHAIN ?= $(RCD_DIR)/toolchain/env
 export RISCOS_TOOLCHAIN
 
-# Which hard disc the x86-64 image gets: DISC=harddisc4 (RISC OS Open's HardDisc4, the default) or DISC=full
-# (harddisc-full: HardDisc4 with riscos-recipes' disc layers, LAYERS below). The x86-64 programs (Demo64-x86) are a
-# layer, showcase-x86_64: nothing else is copied onto the disc. Only the x86-64 programs, say:
-#   make image-x86_64 DISC=full LAYERS=showcase-x86_64
-DISC ?= harddisc4
+# Which hard disc the x86-64 image gets: DISC=full (the default: harddisc-full, HardDisc4 with riscos-recipes' disc
+# layers, LAYERS below) or DISC=harddisc4 (RISC OS Open's HardDisc4 alone). The x86-64 programs (Demo64-x86) are a
+# layer, x86-apps, whose list is harddisc/x86-apps: nothing else is copied onto the disc. Only the x86-64 programs, say:
+#   make image-x86_64 DISC=full LAYERS=x86-apps
+DISC ?= full
 ifeq ($(DISC),harddisc4)
   HD_DIR := out/harddisc/HardDisc4
   HD_TARGET := out/harddisc/HardDisc4
@@ -104,7 +104,8 @@ out/fe/$(ARCH)/%: images/fe/%.c images/fe/linux2ro.h
 .PHONY: fe
 
 # The x86-64 image (images/mkimage-x86_64.sh: Debian's kernel, BIOS and UEFI) and a VM to boot it. One image for both:
-# make image-x86_64 builds it (the helpers, the static qemu, the modules, the native x86-64 programs, then the script);
+# make image-x86_64 builds it (the helpers, the static qemu, the modules, the native x86-64 programs, then the script;
+# make image-x86_64-disc: only its hard disc, below);
 # make run-x86_64 boots it (qemu-system-x86_64, KVM, OVMF; the serial console goes to out/x86_64/serial.log;
 # HOST_SHARE=DIR shows DIR in RISC OS as HardDisc4.Host; sshd, root/riscos: ssh -p 2222 root@127.0.0.1) through a
 # layer of its own (out/x86_64/run.qcow2), so the image itself stays as built: what you change in the VM is kept until
@@ -125,6 +126,15 @@ image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) basicvfp
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh
+# Only the hard disc, in the image already made (after changing the disc: DISC=full, a layer, harddisc/x86-apps): the
+# image's root file system is unpacked in a scratch directory under out/x86_64/build, its HardDisc4 replaced and the
+# PackMan packages put in again, and packed back; the Debian system, the kernel and the boot partition stay as built.
+image-x86_64-disc: $(HD_TARGET)
+	$(MAKE) modules
+	$(MAKE) basicvfp
+	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
+	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh --disc
+.PHONY: image-x86_64-disc
 X86_RUN_DISK ?= $(CURDIR)/out/x86_64/run.qcow2
 # the image is built first when it is not there (after make clean, say)
 $(X86_IMG):
@@ -190,13 +200,12 @@ out/harddisc/HardDisc4: harddisc/HD4 harddisc/fetch.sh harddisc/xattr2comma.py |
 # with its package, version and licence.
 RECIPES_DIR ?= $(abspath ../riscos-recipes)
 RECIPES_TARGET ?= x86_64-x32
-# showcase-x86_64 is the x86-64 programs, in Demo64-x86: which ones is its recipe's list (SHOWCASE_X86, below).
-LAYERS ?= rpi-extras rpi-image showcase-x86_64
-# The x86-64 programs the showcase-x86_64 layer holds (riscos-recipes' names; empty: the layer's own default list)
-SHOWCASE_X86 ?=
+# x86-apps is the x86-64 programs, in Demo64-x86: which ones is harddisc/x86-apps (riscos-recipes' names, one a line).
+LAYERS ?= rpi-extras rpi-image x86-apps
+X86_APPS ?= $(shell sed 's/\#.*//' harddisc/x86-apps)
 # (rpi-image reads the RISC OS Pi image's FileCore disc in RISC OS on Linux: this repository's qemu, ROM and SCSILinux)
 harddisc-full: out/harddisc/HardDisc4 modules
-	cd $(RECIPES_DIR) && RL_DIR=$(CURDIR) SHOWCASE_X86="$(SHOWCASE_X86)" ./rr build -t $(RECIPES_TARGET) $(LAYERS)
+	cd $(RECIPES_DIR) && RL_DIR=$(CURDIR) X86_APPS="$(strip $(X86_APPS))" ./rr build -t $(RECIPES_TARGET) $(LAYERS)
 	BASE_NAME=$$(grep -v "^#" harddisc/HD4 | cut -d" " -f1) \
 	  harddisc/combine.sh out/harddisc/HardDisc4 out/harddisc-full/HardDisc4 harddisc/exclude \
 	  $(foreach l,$(LAYERS),$(RECIPES_DIR)/out/$(RECIPES_TARGET)/pkg/$(l)/disc/$(l))

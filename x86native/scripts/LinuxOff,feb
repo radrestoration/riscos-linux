@@ -1,3 +1,4 @@
-| Run x86-64 programs inside RISC OS again (the default). Says so in a desktop message box (Message, beside this file).
+| Run x86-64 programs inside RISC OS again (the default). It says so with *Error (last: it ends the file), which the
+| desktop shows in a box, with no command window.
 Unset X86Run$Linux
-Run <Obey$Dir>.Message x86-64 programs now run inside RISC OS (the default).
+Error 0 x86-64 programs now run inside RISC OS (the default).

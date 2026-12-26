@@ -18,15 +18,9 @@ X86FLAGS = -O2 -fPIE -pie -nostdlib -ffreestanding -fno-stack-protector \
   -Wl,--no-dynamic-linker -Wl,-z,norelro -Wl,--build-id=none -Wl,-e,rox_start
 
 all: $(OUT)/x86run,ff8 $(OUT)/hello $(OUT)/wimp bench benchgui scripts modules
-# Obey files for the shared folder (LinuxOn / LinuxOff: x86run's X86Run$Linux), and the Utility they show their
-# message with (scripts/message.s: a desktop message box, not a command window)
-scripts: $(OUT)/Message,ffc | $(OUT)
+# Obey files for the shared folder (LinuxOn / LinuxOff: x86run's X86Run$Linux)
+scripts: | $(OUT)
 	cp scripts/LinuxOn,feb scripts/LinuxOff,feb $(OUT)/
-$(OUT)/Message,ffc: scripts/message.s | $(OUT) riscos-toolchain-present
-	mkdir -p $(OUT)/obj
-	$(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-as -o $(OUT)/obj/message.o $<
-	test -z "$$($(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-objdump -r $(OUT)/obj/message.o | grep R_ARM)"
-	$(RISCOS_TOOLCHAIN)/bin/arm-riscos-gnueabihf-objcopy -O binary $(OUT)/obj/message.o $@
 .PHONY: scripts modules
 # RISC OS modules in x86-64 code (modules/README.md): the example, X86Test
 modules: | $(OUT)
@@ -82,7 +76,7 @@ $(OUT)/!BenchARM/!RunImage,ff8: $(OUT)/obj/bench-arm-gui bench/app/run-obey
 	$(ELF2AIF) -e $< $@
 	cp bench/app/run-obey "$(OUT)/!BenchARM/!Run,feb"
 # What goes on the disc: make disc DEMO=DIR puts the demonstration programs and examples built here in DIR, a fresh
-# Demo64-x86 folder (riscos-recipes' x86-demos recipe does this; its showcase-x86_64 disc layer, with the other
+# Demo64-x86 folder (riscos-recipes' x86-demos recipe does this; its x86-apps disc layer, with the other
 # x86-64 programs, goes over HardDisc4 in riscos-linux's make harddisc-full). Files take their RISC OS type as a ",xxx"
 # suffix; the x86-64 programs are &FE6 (x86run's run type) and executable, so that they run as Linux processes too.
 #   DEMO.ReadMe, LinuxOn, LinuxOff (where x86-64 programs run), !BenchARM, !BenchX86
@@ -94,7 +88,7 @@ disc: all
 	@test -x "$(X86GCC)" || { echo "no $(X86GCC): build riscos-crossdev's x86-64 toolchain" >&2; exit 1; }
 	rm -rf "$(DEMO)"; mkdir -p "$(DEMO)/Examples/Modules" "$(DEMO)/Examples/ProxyDemo" "$(DEMO)/Examples/Linux"
 	cp demo-readme.txt "$(DEMO)/ReadMe,fff"
-	cp scripts/LinuxOn,feb scripts/LinuxOff,feb $(OUT)/Message,ffc "$(DEMO)/"
+	cp scripts/LinuxOn,feb scripts/LinuxOff,feb "$(DEMO)/"
 	cp -a "$(OUT)/!BenchARM" "$(OUT)/!BenchX86" "$(DEMO)/"
 	mv "$(DEMO)/!BenchX86/!RunImage" "$(DEMO)/!BenchX86/!RunImage,fe6"
 	install -m755 $(OUT)/hello "$(DEMO)/Examples/hello,fe6"
