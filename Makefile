@@ -153,6 +153,11 @@ run-x86_64: $(X86_IMG)
 	  -device virtio-net-pci,netdev=net0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
 	  $(HOST_SHARE_ARGS) $(ROM_SHARE_ARGS) \
 	  -serial file:out/x86_64/serial.log -display gtk
+# run-x86_64 with the GCC-built ROM (riscos-source's make full-image); GCC_ROM=FILE for another one
+GCC_ROM ?= $(abspath $(CURDIR)/../riscos-source/build/gcc/RISCOS-gcc-full.IMG)
+run-x86_64-gcc:
+	@test -f $(GCC_ROM) || { echo "no ROM at $(GCC_ROM): make full-image in riscos-source/Unix/gccbuild, or set GCC_ROM=FILE"; exit 1; }
+	$(MAKE) run-x86_64 RUN_ROM=$(GCC_ROM)
 # the stick image (dd it to a stick, boot it, run riscos-install in a Linux shell to put it on a disk): the image that
 # was built and tested, not a new build, plus the last step (images/finish-usb.sh: DEV_TOOLS=0 takes the development
 # login out, for a release). X86_USB_IMG is the file.
@@ -163,7 +168,7 @@ image-usb:
 # remove what the x86-64 build and tests leave behind (x86native/clean.sh says what first): make clean-x86 [WHAT=...]
 clean-x86:
 	x86native/clean.sh --do $(WHAT)
-.PHONY: image-x86_64 run-x86_64 clean-x86 image-usb
+.PHONY: image-x86_64 run-x86_64 run-x86_64-gcc clean-x86 image-usb
 
 out/bin/rol-kvm-aarch64: tools/rol-kvm.c
 	mkdir -p out/bin
