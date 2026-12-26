@@ -181,6 +181,21 @@ check sounddma-silent 0 '^enabled 2 channels 1 handler 1 stereo 64 rates 1 voice
 check soundctrl 0 '^channels [1-9][0-9]* block 16 mute 0 gain -96$' 60 '' -- \
   -c 'BASIC -quit IXFS:$.'"$(printf '%s' "${HERE#/}" | tr './' '/.')"'.programs.soundctrl/bas'
 
+# --- the ROM's own modules ------------------------------------------------------
+# What a ROM built some other way (with GCC and asasm, say) has to keep doing, from that work's checks
+# (tests/rom). Each program prints PASS or FAIL: REASON; the expected values are RISC OS 5.31-49's.
+ROM=IXFS:\$.$(printf '%s' "${HERE#/}" | tr './' '/.').rom
+check rom-ramfs 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.ramfs/bas"
+check rom-zeropain 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.zeropain/bas"
+check rom-zeropain-gone 125 'RISC OS error: Internal error: abort on data transfer' 60 '' -- \
+  -c "BASIC -quit $ROM.zeropain-gone/bas"
+check rom-screenmodes 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.screenmodes/bas"
+check rom-jpeg-info 0 '^PASS$' 60 '' -- -c "Set Test\$Dir $ROM
+BASIC -quit $ROM.jpeginfo/bas"
+check rom-disassemble 0 '^PASS$' 90 '' -- -c "Set Test\$Dir $ROM
+BASIC -quit $ROM.disasm/bas"
+check rom-exception-dump 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.excdump/bas"
+
 # --- programs built with riscos-crossdev ---------------------------------------
 check exit-status 3 'arg2=two words' 60 '' -- "$T/t_exit" 3 'two words'
 check stderr 0 'a line on stderr' 60 '' -- "$T/t_exit"
