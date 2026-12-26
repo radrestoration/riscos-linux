@@ -1,0 +1,600 @@
+EEE5747A MCR     CP4,7,R7,C5,C10,3
+F22A09AF VMLA.I32 D0,D26,D31        ; ASIMD
+F4E08FA0 VLD4.32 {D24[],D26[],D28[],D30[]},[R0],R0 ; ASIMD
+ED8E41EA STFS    F4,[R14,#936]
+F3D8A9D3 Undefined instruction
+C3B81262 Undefined instruction
+EE726198 MRC     CP1,3,R6,C2,C8,4
+F2663F38 VRSQRTS.F32 D19,D6,D24     ; ASIMD FP
+F4A71E78 Undefined instruction
+ED6D104C Undefined instruction
+F3F48FBE Undefined instruction
+1D6136DF STCNEL  CP6,C3,[R1,#-892]!
+EEE3AB42 VFMS.F64 D26,D3,D2         ; VFPv4 or later
+F2F50767 Undefined instruction
+F42FDE0B Undefined instruction
+ED3C59FC LDC     CP9,C5,[R12,#-1008]!
+F374E55D Undefined instruction
+C13E0E72 TEQGT   R14,R2,ROR R14
+EEF98F4A CDP     CP15,15,C8,C9,C10,2
+F20BC082 VHADD.S8 D12,D27,D2        ; ASIMD
+F4609BEF Undefined instruction
+EDB25541 LDC     CP5,C5,[R2,#260]!
+F35A6ACC Undefined instruction
+627C826D RSBVSS  R8,R12,#&D0000006
+EE1A35D5 MRC     CP5,0,R3,C10,C5,6
+F2BD7C25 Undefined instruction
+F402CF99 Undefined instruction
+EDCB5841 STCL    CP8,C5,[R11,#260]
+F3A22D20 Undefined instruction
+1FCC06C3 SWINE   &CC06C3
+EE910069 Undefined instruction
+F21DDA47 Undefined instruction
+F4F70D4D Undefined instruction
+ED8AEE22 STC     CP14,C14,[R10,#136]
+F393AAA5 VMLSL.U16 Q5,D19,D21       ; ASIMD
+6C296806 STCVS   CP8,C6,[R9],#-24
+EE189AD2 MRC     CP10,0,R9,C8,C2,6
+F21ECF13 Undefined instruction
+F46D01CD Undefined instruction
+EDC31187 STFE    F1,[R3,#540]
+F38AE6BE VQSHLU.S64 D14,D30,#10     ; ASIMD
+78F8CD10 LDMVCIA R8!,{R4,R8,R10,R11,R14,PC}^  ; *** Rn in list
+EE054A1D MCR     CP10,0,R4,C5,C13
+F295EC7E Undefined instruction
+F45CD913 Undefined instruction
+EDAF4BAC STC     CP11,C4,[PC,#688]!  ; *** PC writeback
+F38717E1 Undefined instruction
+9E1684DC MRCLS   CP4,0,R8,C6,C12,6
+EE2950DA MIA     acc6,R10,R5        ; *** Unpredictable
+F27B0223 Undefined instruction
+F4D42C3C Undefined instruction
+ED2F7635 STC     CP6,C7,[PC,#-212]!  ; *** PC writeback
+F3D664E1 VMLS.I16 Q11,Q11,D1[2]     ; ASIMD
+AD008E44 STCGE   CP14,C8,[R0,#-272]
+EEC25420 CDP     CP4,12,C5,C2,C0,1
+F28A13E3 Undefined instruction
+F4343218 Undefined instruction
+ED9ED8C3 LDC     CP8,C13,[R14,#780]
+F3596C80 Undefined instruction
+CEFFAE4 VSTMIAEQ PC!,{S31-S258}    ; VFP or ASIMD required ; *** Unpredictable
+EED3649D MRC     CP4,6,R6,C3,C13,4
+F256B79D VABA.S16 D27,D22,D13       ; ASIMD
+F40695AF Undefined instruction
+EDDEC3B6 LDCL    CP3,C12,[R14,#728]
+F3A5E022 VADDL.U32 Q7,D5,D18        ; ASIMD
+429C8532 ADDMIS  R8,R12,#&0C800000
+EE6F29CF CDP     CP9,6,C2,C15,C15,6
+F288CD64 Undefined instruction
+F4ABE236 Undefined instruction
+ED4EE7C0 STCL    CP7,C14,[R14,#-768]
+F367D9FB Undefined instruction
+9C48C8B7 MCRRLS  CP8,11,R12,R8,C7   ; ARMv5TE or later
+EE932918 MRC     CP9,4,R2,C3,C8
+F2B194C0 Undefined instruction
+F41BF9D4 PLIW    [R11,#-2516]       ; ARMv7MP or later
+ED075BC4 VSTR    D5,[R7,#-784]      ; VFP or ASIMD required
+F389699B Undefined instruction
+AFF0ED06 SWIGE   &F0ED06
+EE5EF1EE CDP     CP1,5,C15,C14,C14,7
+F207793F VMUL.I8 D7,D7,D31          ; ASIMD
+F433EE4F Undefined instruction
+EDB66672 LDC     CP6,C6,[R6,#456]!
+F374580E VSUB.I64 D21,D4,D14        ; ASIMD
+85C85B34 STRHIB  R5,[R8,#2868]
+EE7D1003 Undefined instruction
+F2DC9B1D Undefined instruction
+F45C2182 Undefined instruction
+EDE70C34 STCL    CP12,C0,[R7,#208]!
+F3558184 VRHADD.U16 D24,D21,D4      ; ASIMD
+6ACF0476 BVS     &FF3C91E0          ; *** Unpredictable
+EE71AB96 MRC     CP11,3,R10,C1,C6,4
+F26112F7 Undefined instruction
+F4C2E568 VST2.16 {D30[1],D32[1]},[R2],R8 ; ASIMD ; *** Unpredictable
+ED9FC9BF LDC     CP9,C12,&00008304
+F3A2C98B Undefined instruction
+24E98A82 STRCSBT R8,[R9],#2690
+EE81CB9E MCR     CP11,4,R12,C1,C14,4
+F2BA8A87 Undefined instruction
+F4AC2EB2 Undefined instruction
+ED3D296F LDC     CP9,C2,[R13,#-444]!
+F301C687 VMAX.U8 D12,D17,D7         ; ASIMD
+E6F2050F LDRBT   R0,[R2],PC,LSL #10
+EE2572E6 CDP     CP2,2,C7,C5,C6,7
+F243A89A VTST.8  D26,D19,D10        ; ASIMD
+F44202F2 VST1.64 {D16,D17,D18,D19},[R2@256],R2 ; ASIMD
+ED9F647C LDC     CP4,C6,&000081F8
+F30DB474 Undefined instruction
+39E52615 STMCCIB R5!,{R0,R2,R4,R9,R10,R13}^  ; *** ! and ^
+EEDED846 CDP     CP8,13,C13,C14,C6,2
+F21B4C8D Undefined instruction
+F4DA0D48 Undefined instruction
+ED18E3D1 LDC     CP3,C14,[R8,#-836]
+F333C660 Undefined instruction
+780F367F STMVCDA PC,{R0-R6,R9,R10,R12,R13}  ; *** Not R15
+EED3BAFF MRC     CP10,6,R11,C3,C15,7
+F2040519 VQRSHL.S8 D0,D9,D4         ; ASIMD
+F44BCC0A Undefined instruction
+ED95A70F LDC     CP7,C10,[R5,#60]
+F3F2D195 VSRA.U64 D29,D5,#14        ; ASIMD
+2CC55555 STCCSL  CP5,C5,[R5],{85}
+EE997A22 VFNMS.F32 S14,S18,S5       ; VFPv4 or later
+F27C01CC Undefined instruction
+F4F273AE Undefined instruction
+ED7C32CD LFM     F3,2,[R12,#-820]!
+F3910EBF Undefined instruction
+E291C81C ADDS    R12,R1,#&1C,16
+EED69F75 MRC     CP15,6,R9,C6,C5,3  ; ARMv4 Fault Address
+F2384F49 Undefined instruction
+F4FFD101 Undefined instruction
+ED24B6AE STC     CP6,C11,[R4,#-696]!
+F3DA1096 VSHR.U64 D17,D6,#38        ; ASIMD
+9CD08C32 LDCLSL  CP12,C8,[R0],{50}
+EE87D9B9 MCR     CP9,4,R13,C7,C9,5
+F2A26BC1 VQDMULL.S32 Q3,D18,D1[0]   ; ASIMD
+F4934DAC Undefined instruction
+EDF660DF Undefined instruction
+F3523B09 VQRDMULH.S16 D19,D2,D9     ; ASIMD
+E1500A90 Undefined instruction
+EE4D28B1 MCR     CP8,2,R2,C13,C1,5
+F23E699C Undefined instruction
+F4B2FB5A Undefined instruction
+EDEF0376 STCL    CP3,C0,[PC,#472]!  ; *** PC writeback
+F3BDE6F6 VQSHLU.S64 Q7,Q11,#61      ; ASIMD
+66054B27 STRVS   R4,[R5],-R7,LSR #22
+EE585E77 MRC     CP14,2,R5,C8,C7,3
+F243EDBC VMLA.F32 D30,D19,D28       ; ASIMD FP
+F47D8686 Undefined instruction
+ED050850 STC     CP8,C0,[R5,#-320]
+F3E79C37 Undefined instruction
+23426B67 MOVTCS  R6,#&2B67          ; ARMv6T2 or later
+EEF93270 MRC     CP2,7,R3,C9,C0,3
+F259E1CB Undefined instruction
+F470CD1B Undefined instruction
+EDA95A32 STC     CP10,C5,[R9,#200]!
+F3042365 Undefined instruction
+377F7471 Undefined instruction
+EED629A9 CDP     CP9,13,C2,C6,C9,5
+F28003D8 VRSRA.S64 Q0,Q4,#64        ; ASIMD
+F49CA805 Undefined instruction
+ED1E5B2B VLDR    D5,[R14,#-172]     ; VFP or ASIMD required
+F31AAFD6 Undefined instruction
+6AE6A066 BVS     &FF9B01A0          ; *** Unpredictable
+EEADDD73 MCR     CP13,5,R13,C13,C3,3
+F279FF32 Undefined instruction
+F466535D VLD2.16 {D21,D22,D23,D24},[R6@64]! ; ASIMD
+EDBE173B LDC     CP7,C1,[R14,#236]!
+F37A2B77 Undefined instruction
+518E8D5D ORRPL   R8,R14,R13,ASR R13
+EE88C4AF CDP     CP4,8,C12,C8,C15,5
+F2B03E81 Undefined instruction
+F4624491 VLD3.32 {D20,D21,D22},[R2@64],R1 ; ASIMD
+EDF917C9 LDCL    CP7,C1,[R9,#804]!
+F308BEE9 Undefined instruction
+D694563 STCEQL  CP5,C4,[R9,#-396]!
+EE63C7A1 CDP     CP7,6,C12,C3,C1,5
+F265382A VADD.I32 D19,D5,D26        ; ASIMD
+F460035A VLD2.16 {D16,D17,D18,D19},[R0@64],R10 ; ASIMD
+ED6C96BF STCL    CP6,C9,[R12,#-764]!
+F3DB2D22 Undefined instruction
+D295203D ADDLES  R2,R5,#&3D         ; ="="
+EEC5D5F4 MCR     CP5,6,R13,C5,C4,7
+F21003E9 Undefined instruction
+F4C420BF Undefined instruction
+EDAC6616 STC     CP6,C6,[R12,#88]!
+F3B4F501 Undefined instruction
+1F85FAEB SWINE   &85FAEB
+EEC19A67 CDP     CP10,12,C9,C1,C7,3
+F22AFA01 VPMAX.S32 D15,D10,D1       ; ASIMD
+F43D9FB4 Undefined instruction
+EDA339F1 STC     CP9,C3,[R3,#964]!
+F3322D5F Undefined instruction
+43A54773 Undefined instruction
+EE210816 MCR     CP8,1,R0,C1,C6
+F250A967 Undefined instruction
+F4F82B79 Undefined instruction
+ED7FA172 LDFP    F2,[PC,#-456]!     ; *** PC writeback
+F36A151A VQRSHL.U32 D17,D10,D10     ; ASIMD
+2FECE1BE SWICS   &ECE1BE
+EEB47233 MRC     CP2,5,R7,C4,C3,1
+F2B4180A Undefined instruction
+F41FEFD0 Undefined instruction
+ED5153E2 LDCL    CP3,C5,[R1,#-904]
+F3855E74 Undefined instruction
+C13CF071 TEQGTP  R12,R1,ROR R0
+EE6D02E8 CDP     CP2,6,C0,C13,C8,7
+F231C070 Undefined instruction
+F4C7BE0F Undefined instruction
+EDCCE40C STCL    CP4,C14,[R12,#48]
+F3E764EA Undefined instruction
+21302937 Undefined instruction
+EECDBCBC MCR     CP12,6,R11,C13,C12,5
+F21CB631 VMIN.S16 D11,D12,D17       ; ASIMD
+F482CBDC VST4.32 {D12[1],D14[1],D16[1],D18[1]},[R2@64],R12 ; ASIMD
+EDD6E8A0 LDCL    CP8,C14,[R6,#640]
+F39906E1 VMLSL.U16 Q0,D25,D1[2]     ; ASIMD
+5CECD4A3 STCPLL  CP4,C13,[R12],#652
+EE62247F MCR     CP4,3,R2,C2,C15,3
+F251B3A9 VCGT.S16 D27,D17,D25       ; ASIMD
+F4BAE7DB Undefined instruction
+ED74B79B LDCL    CP7,C11,[R4,#-620]!
+F37D2CD8 Undefined instruction
+928B34B STMEQDB R8!,{R0,R1,R3,R6,R8,R9,R12,R13,PC}  ; *** Rn in list
+EE7A418B CDP     CP1,7,C4,C10,C11,4
+F224BBEE Undefined instruction
+F47A7302 Undefined instruction
+ED5640EF Undefined instruction
+F3313E0A Undefined instruction
+1FFDB0B2 SWINE   &FDB0B2
+EE9F2CA7 CDP     CP12,9,C2,C15,C7,5
+F2757062 Undefined instruction
+F450A49E Undefined instruction
+EDADB99F STC     CP9,C11,[R13,#636]!
+F357D6D0 Undefined instruction
+F23F75D6 Undefined instruction
+EE32C914 MRC     CP9,1,R12,C2,C4
+F214501C VQADD.S16 D5,D4,D12        ; ASIMD
+F4E27C77 VLD1.16 {D23[],D24[]},[R2@16],R7 ; ASIMD
+EDFE1C61 LDCL    CP12,C1,[R14,#388]!
+F3383858 Undefined instruction
+F1554BE1 Undefined instruction
+EE01B955 MCR     CP9,0,R11,C1,C5,2
+F24EA440 VSHL.S8 Q13,Q0,Q7          ; ASIMD
+F41DEDC3 Undefined instruction
+ED17C0B1 Undefined instruction
+F33CDF91 Undefined instruction
+F01DF5B6 Undefined instruction
+EEC94E83 CDP     CP14,12,C4,C9,C3,4
+F237866F Undefined instruction
+F4B6B4D2 Undefined instruction
+EDBC9844 LDC     CP8,C9,[R12,#272]!
+F330C4DE VQSHL.U64 Q6,Q7,Q8         ; ASIMD
+A5C0CDEB STRGEB  R12,[R0,#3563]
+EEC38975 MCR     CP9,6,R8,C3,C5,3
+F24C0863 Undefined instruction
+F444CF23 Undefined instruction
+EDB9D693 LDC     CP6,C13,[R9,#588]!
+F31D72E6 Undefined instruction
+CA7F8B06 BGT     &01FEAC20
+EEF587A9 CDP     CP7,15,C8,C5,C9,5
+F21AA689 VMAX.S16 D10,D26,D9        ; ASIMD
+F4B0C56C Undefined instruction
+EDB627A2 LDC     CP7,C2,[R6,#648]!
+F30B1AE3 Undefined instruction
+5BBF0B48 BLPL    &FEFCAD28          ; *** Unpredictable
+EE1C9243 CDP     CP2,1,C9,C12,C3,2
+F2CDA649 Undefined instruction
+F49CC92B Undefined instruction
+ED859D17 STC     CP13,C9,[R5,#92]
+F3C18504 VABAL.U8 Q12,D1,D4         ; ASIMD
+2949B134 STMCSDB R9,{R2,R4,R5,R8,R12,R13,PC}^  ; *** May store PC+8 or PC+12
+EE88EEE3 CDP     CP14,8,C14,C8,C3,7
+F2CBD069 Undefined instruction
+F41F3ECA Undefined instruction
+ED0F9B89 VSTR    D9,[PC,#-548]      ; VFP or ASIMD required
+F3A138F6 Undefined instruction
+B44CBC09 STRLTB  R11,[R12],#-3081
+EE7C300F Undefined instruction
+F2CA7811 Undefined instruction
+F4C298D5 Undefined instruction
+EDD22499 LDCL    CP4,C2,[R2,#612]
+F3652719 VABA.U32 D18,D5,D9         ; ASIMD
+754ADE9A STRVCB  R13,[R10,#-3738]
+EEA8B316 MCR     CP3,5,R11,C8,C6
+F28AD893 Undefined instruction
+F48357BF VST4.16 {D5[2],D7[2],D9[2],D11[2]},[R3@64] ; ASIMD
+EDEB0F25 STCL    CP15,C0,[R11,#148]!
+F3F5C4E2 Undefined instruction
+6B532D16 BLVS    &014D3460
+EECCA7AE CDP     CP7,12,C10,C12,C14,5
+F211F3F2 Undefined instruction
+F49665E5 Undefined instruction
+ED7BF5F0 LDCL    CP5,C15,[R11,#-960]!
+F37D0452 Undefined instruction
+C11C2E89 Undefined instruction
+EE68B10F LGNE    F3,#10
+F26FA1CB Undefined instruction
+F48BB6E0 VST3.16 {D11[3],D13[3],D15[3]},[R11],R0 ; ASIMD
+EDAFBAAB STC     CP10,C11,[PC,#684]!  ; *** PC writeback
+F3A4DB96 Undefined instruction
+49164DDD LDMMIDB R6,{R0,R2-R4,R6-R8,R10,R11,R14}
+EE181CEB CDP     CP12,1,C1,C8,C11,7
+F223C289 VHSUB.S32 D12,D19,D9       ; ASIMD
+F42D4BB0 Undefined instruction
+ED3784BD LDC     CP4,C8,[R7,#-756]!
+F3ACD84D Undefined instruction
+F90E8D7F Undefined instruction
+EE8E5CCF CDP     CP12,8,C5,C14,C15,6
+F2EF2FC4 Undefined instruction
+F4ED2E2F VLD3.8  {D18[],D20[],D22[]},[R13] ; ASIMD
+ED3452DB LFM     F5,4,[R4,#-876]!
+F38AF36C Undefined instruction
+170F957F SMLSDXNE PC,PC,R5,R9       ; *** Not R15
+EEA0F24F CDP     CP2,10,C15,C0,C15,2
+F2CF82DB Undefined instruction
+F40CB1B1 VST4.32 {D11,D13,D15,D17},[R12@256],R1 ; ASIMD
+ED60872C STCL    CP7,C8,[R0,#-176]!
+F320D22E VHSUB.U32 D13,D0,D30       ; ASIMD
+17C0DC1C BFINE   R13,R12,#24,#-23   ; *** Unpredictable
+EE281D9D MCR     CP13,1,R1,C8,C13,4
+F2E43450 Undefined instruction
+F4A7E187 VLD2.8  {D14[4],D15[4]},[R7],R7 ; ASIMD
+ED7329CC LDCL    CP9,C2,[R3,#-816]!
+F31AFEC9 Undefined instruction
+DAB06AA8 BLE     &FEC22AA8          ; *** Unpredictable
+EE452A1A MCR     CP10,2,R2,C5,C10
+F2C38E39 VMOV.I64 D24,#&0000FFFFFF0000FF ; ASIMD
+F49286DB Undefined instruction
+ED7D8E9F LDCL    CP14,C8,[R13,#-636]!
+F36EAC48 Undefined instruction
+B1D20DB BLEQ    &00750374
+EEC4FC58 MCR     CP12,6,PC,C4,C8,2
+F2BD1B9F Undefined instruction
+F41619F8 Undefined instruction
+ED04546C STC     CP4,C5,[R4,#-432]
+F3B596A8 Undefined instruction
+A0709398 Undefined instruction
+EE7A99B9 MRC     CP9,3,R9,C10,C9,5
+F2F0CAFF Undefined instruction
+F4432728 Undefined instruction
+ED6EA81B STCL    CP8,C10,[R14,#-108]!
+F3D4DD0D Undefined instruction
+59D1F057 LDMPLIB R1,{R0-R2,R4,R6,R12-PC}^
+EEBF54FA MRC     CP4,5,R5,C15,C10,7
+F225D2AA VHSUB.S32 D13,D21,D26      ; ASIMD
+F46244D2 Undefined instruction
+EDFC566E LDCL    CP6,C5,[R12,#440]!
+F302E536 VQRSHL.U8 D14,D22,D2       ; ASIMD
+15228964 STRNE   R8,[R2,#-2404]!
+EECB4703 CDP     CP7,12,C4,C11,C3
+F2454356 Undefined instruction
+F4D5BB61 Undefined instruction
+ED8BD59D STC     CP5,C13,[R11,#628]
+F3352A21 Undefined instruction
+D357A7B9 Undefined instruction
+EEB21949 CDP     CP9,11,C1,C2,C9,2
+F2F55184 VEXT    D21,D21,D4,#1      ; ASIMD
+F47D69A6 Undefined instruction
+ED7707C2 LDCL    CP7,C0,[R7,#-776]!
+F36A8DA5 VABD.F32 D24,D26,D21       ; ASIMD FP
+8E18DE0A CDPHI   CP14,1,C13,C8,C10
+EEE34826 CDP     CP8,14,C4,C3,C6,1
+F212D175 Undefined instruction
+F4BC3C8B Undefined instruction
+ED82FFBD STC     CP15,C15,[R2,#756]
+F3DD02E7 VMLAL.U16 Q8,D29,D7[2]     ; ASIMD
+45B29CC7 LDRMI   R9,[R2,#3271]!
+EE648D92 MCR     CP13,3,R8,C4,C2,4
+F20B73D9 Undefined instruction
+F47D74C1 Undefined instruction
+ED4EA9D3 STCL    CP9,C10,[R14,#-844]
+F3EC0B49 Undefined instruction
+6027726B EORVS   R7,R7,R11,ROR #4
+EE20FE9E MCR     CP14,1,PC,C0,C14,4
+F2910C07 VMULL.S16 Q0,D1,D7         ; ASIMD
+F4222C6F Undefined instruction
+ED5A6938 LDCL    CP9,C6,[R10,#-224]
+F3D187C6 Undefined instruction
+C60BDC12 Undefined instruction
+EEB19816 MRC     CP8,5,R9,C1,C6
+F2DBBE2F Undefined instruction
+F4DE2520 Undefined instruction
+ED354A3D VLDMDB  R5!,{S8-S68}       ; VFP or ASIMD required ; *** Unpredictable
+F32C4504 VRSHL.U32 D4,D4,D12        ; ASIMD
+6811D182 LDMVSDA R1,{R1,R7,R8,R12,R14,PC}
+EE16AAD2 MRC     CP10,0,R10,C6,C2,6
+F2DDE5F4 VSHL.I64 Q15,Q10,#29       ; ASIMD
+F40EB665 Undefined instruction
+ED801084 Undefined instruction
+F38BA24C Undefined instruction
+28857F8D STMCSIA R5,{R0,R2,R3,R7-R14}
+EEE71AD7 MCR     CP10,7,R1,C7,C7,6
+F20A4EA9 VCEQ.F32 D4,D26,D25        ; ASIMD FP
+F43BBC06 Undefined instruction
+EDD34B3B VLDR    D20,[R3,#236]      ; VFP or ASIMD required
+F3312441 Undefined instruction
+6396BDBD ORRVSS  R11,R6,#&2F40
+EE09B20D CDP     CP2,0,C11,C9,C13
+F24A3409 VSHL.S8 D19,D9,D10         ; ASIMD
+F4A14D6C VLD2.16 {D4[],D6[]},[R1],R12 ; ASIMD
+ED9CBCAA LDC     CP12,C11,[R12,#680]
+F3348EEE Undefined instruction
+A2C5425A SBCGE   R4,R5,#&A0000005
+EE4EE4BD MCR     CP4,2,R14,C14,C13,5
+F2F9ED71 Undefined instruction
+F4AA569A Undefined instruction
+ED59C2E6 LFM     F4,3,[R9,#-920]
+F3A62564 VMLS.F32 Q1,Q3,D4[1]       ; ASIMD FP
+735D3041 Undefined instruction
+EEFA278B CDP     CP7,15,C2,C10,C11,4
+F2601BCE Undefined instruction
+F4271F02 Undefined instruction
+ED256FC1 STC     CP15,C6,[R5,#-772]!
+F3747C4F Undefined instruction
+74F9611 SMLALDEQ R9,PC,R1,R6       ; *** Not R15
+EE345637 MRC     CP6,1,R5,C4,C7,1
+F2A8F88E Undefined instruction
+F49ED512 Undefined instruction
+EDAC058C STC     CP5,C0,[R12,#560]!
+F3A31742 Undefined instruction
+AD23E987 STCGE   CP9,C14,[R3,#-540]!
+EE7F504E Undefined instruction
+F2A702D5 Undefined instruction
+F444FCCB Undefined instruction
+ED672305 STCL    CP3,C2,[R7,#-20]!
+F3FD2746 Undefined instruction
+8FABC84C SWIHI   &ABC84C
+EEE450BD Undefined instruction
+F2873C44 Undefined instruction
+F4FD0CA3 Undefined instruction
+ED4986F7 STCL    CP6,C8,[R9,#-988]
+F377173C Undefined instruction
+2E89E7F4 MCRCS   CP7,4,R14,C9,C4,7
+EE9AB72F CDP     CP7,9,C11,C10,C15,1
+F2951010 VSHR.S16 D1,D0,#11         ; ASIMD
+F47B18BB Undefined instruction
+EDE4322D SFM     F3,2,[R4,#180]!
+F390135D Undefined instruction
+F48522A0 VST3.8  {D2[5],D3[5],D4[5]},[R5],R0 ; ASIMD
+EEF053C8 CDP     CP3,15,C5,C0,C8,6
+F2A7020C VSUBL.S32 Q0,D7,D12        ; ASIMD
+F43D851F Undefined instruction
+ED5101D0 LDFE    F0,[R1,#-832]
+F3018A45 Undefined instruction
+1B696F41 BLNE    &01A63D0C
+EEABD421 CDP     CP4,10,C13,C11,C1,1
+F2D8FCF6 Undefined instruction
+F481C575 VST2.16 {D12[1],D14[1]},[R1@32],R5 ; ASIMD
+EDCCD222 SFM     F5,3,[R12,#136]
+F3901A26 Undefined instruction
+E1466E4C Undefined instruction
+EE70F96B CDP     CP9,7,C15,C0,C11,3
+F2E4C0E5 VMLA.I32 D28,D20,D5[1]     ; ASIMD
+F4F35B39 Undefined instruction
+ED195793 LDC     CP7,C5,[R9,#-588]
+F38645A6 VABAL.U8 Q2,D22,D22        ; ASIMD
+CE6ED65F MCRGT   CP6,3,R13,C14,C15,2
+EE02BDAD CDP     CP13,0,C11,C2,C13,5
+F259B8B6 VTST.16 D27,D25,D22        ; ASIMD
+F4A101B1 VLD2.8  {D0[5],D1[5]},[R1@16],R1 ; ASIMD
+ED7C913A LDFP    F1,[R12,#-232]!
+F3284C77 Undefined instruction
+C974C624 LDMGTDB R4!,{R2,R5,R9,R10,R14,PC}^
+EEBDB17C MRC     CP1,5,R11,C13,C12,3
+F2D96F15 Undefined instruction
+F44EA908 VST2.8  {D26,D28},[R14],R8 ; ASIMD
+ED9720DF Undefined instruction
+F31FD939 Undefined instruction
+18285205 STMNEDA R8!,{R0,R2,R9,R12,R14}
+EE779D11 MRC     CP13,3,R9,C7,C1
+F268841B VQSHL.S32 D24,D11,D8       ; ASIMD
+F4951AAE Undefined instruction
+EDDE2F0E LDCL    CP15,C2,[R14,#56]
+F3CA1FB1 Undefined instruction
+46BDEACF LDRMIT  R14,[R13],PC,ASR #21
+EE6A909D Undefined instruction
+F2521E01 Undefined instruction
+F4D67BC8 Undefined instruction
+ED4C2A7F VSTR    S5,[R12,#-508]     ; VFP
+F377AFBE Undefined instruction
+9187D0BE STRLSH  R13,[R7,R14]
+EE948BB6 MRC     CP11,4,R8,C4,C6,5
+F2A3F727 Undefined instruction
+F4AB2284 VLD3.8  {D2[4],D3[4],D4[4]},[R11],R4 ; ASIMD
+ED83FED9 STC     CP14,C15,[R3,#868]
+F3455355 Undefined instruction
+E2D1E882 SBCS    R14,R1,#&00820000
+EEF92B22 CDP     CP11,15,C2,C9,C2,1
+F23027EC Undefined instruction
+F47C2C4A Undefined instruction
+ED5E4EB0 LDCL    CP14,C4,[R14,#-704]
+F3883F74 Undefined instruction
+44B5F3A7 LDRMIT  PC,[R5],#935
+EEECB627 CDP     CP6,14,C11,C12,C7,1
+F221CA53 Undefined instruction
+F41622A6 Undefined instruction
+ED1A82E7 LFM     F0,1,[R10,#-924]
+F389B6C4 Undefined instruction
+CD7588EC LDCGTL  CP8,C8,[R5,#-944]!
+EE6EEDD8 MCR     CP13,3,R14,C14,C8,6
+F26A8DF2 VMLS.F32 Q12,Q13,Q9        ; ASIMD FP
+F4437D18 Undefined instruction
+EDE8C968 STCL    CP9,C12,[R8,#416]!
+F37F83CA Undefined instruction
+DFDD5569 SWILE   &DD5569
+EE79B5F1 MRC     CP5,3,R11,C9,C1,7
+F23B8152 Undefined instruction
+F42BA89A VLD2.32 {D10,D11},[R11@64],R10 ; ASIMD
+ED2AA146 STFD    F2,[R10,#-280]!
+F3402927 VMLS.I8 D18,D0,D23         ; ASIMD
+48F1C9B5 LDMMIIA R1!,{R0,R2,R4,R5,R7,R8,R11,R14,PC}^
+EE2D7B96 MCR     CP11,1,R7,C13,C6,4
+F2A6DF99 Undefined instruction
+F4E512D3 Undefined instruction
+ED588C0C LDCL    CP12,C8,[R8,#-48]
+F3FD2C60 VDUP.8  Q9,D16[6]          ; ASIMD
+285AB458 LDMCSDA R10,{R3,R4,R6,R10,R12,R13,PC}^
+EEE0ED30 MCR     CP13,7,R14,C0,C0,1
+F29083F3 Undefined instruction
+F43AC384 Undefined instruction
+ED0C0581 STC     CP5,C0,[R12,#-516]
+F33638BF Undefined instruction
+391353CF LDMCCDB R3,{R0-R3,R6-R9,R12,R14}
+EE39D53A MRC     CP5,1,R13,C9,C10,1
+F24C79D5 Undefined instruction
+F4AC682E Undefined instruction
+ED955ABA VLDR    S10,[R5,#744]      ; VFP
+F385333B VBIC.I32 D3,#&0000DB00     ; ASIMD
+27ADA78A STRCS   R10,[R13,R10,LSL #15]!
+EEC96AA4 VDIV.F32 S13,S19,S9        ; VFP
+F22D8D2A VSUB.F32 D8,D13,D26        ; ASIMD FP
+F49C7B2E Undefined instruction
+EDC41592 STCL    CP5,C1,[R4,#584]
+F3BDAA89 VTBL.8  D10,{D29,D30,D31},D9 ; ASIMD
+D27F329F RSBLES  R3,PC,#&F0000009
+EEB5D9A9 CDP     CP9,11,C13,C5,C9,5
+F29F61C9 Undefined instruction
+F46549DA Undefined instruction
+ED93E2D5 LFM     F6,1,[R3,#852]
+F3ECBA91 Undefined instruction
+85608A0E STRHIB  R8,[R0,#-2574]!
+EE0103DE MCR     CP3,0,R0,C1,C14,6
+F221A783 VABD.S32 D10,D17,D3        ; ASIMD
+F4E98F0B VLD4.8  {D24[],D25[],D26[],D27[]},[R9],R11 ; ASIMD
+ED112EEF LDC     CP14,C2,[R1,#-956]
+F3536DA9 Undefined instruction
+8C26BE9A STCHI   CP14,C11,[R6],#-616
+EE4FBF60 CDP     CP15,4,C11,C15,C0,3
+F2D91011 VSHR.S16 D17,D1,#7         ; ASIMD
+F4B72DFC Undefined instruction
+ED10DFF8 LDC     CP15,C13,[R0,#-992]
+F31C6E6F Undefined instruction
+AE146E7 BEQ     &FF859BA4          ; *** Unpredictable
+EE8B48D9 MCR     CP8,4,R4,C11,C9,6
+F29DBCB1 Undefined instruction
+F47A8EB4 Undefined instruction
+ED286E22 STC     CP14,C6,[R8,#-136]!
+F36FC454 Undefined instruction
+3847D2E6 STMCCDA R7,{R1,R2,R5-R7,R9,R12,R14,PC}^  ; *** May store PC+8 or PC+12
+EE750E8B CDP     CP14,7,C0,C5,C11,4
+F22BA5F9 Undefined instruction
+F40013D3 Undefined instruction
+ED31262E LDC     CP6,C2,[R1,#-184]!
+F36FA154 Undefined instruction
+D9EE6736 STMLEIB R14!,{R1,R2,R4,R5,R8-R10,R13,R14}^  ; *** ! and ^
+EE1D1BF2 MRC     CP11,0,R1,C13,C2,7
+F2095823 VADD.I8 D5,D9,D19          ; ASIMD
+F4A75485 VLD1.16 {D5[2]},[R7],R5    ; ASIMD
+EDCACADE VSTR    S25,[R10,#888]     ; VFP
+F3B01A56 Undefined instruction
+2AA885CB BCS     &FEA29734          ; *** Unpredictable
+EE2EE0A3 Undefined instruction
+F260857E VQRSHL.S32 Q12,Q15,Q0      ; ASIMD
+F424CFB9 Undefined instruction
+EDA34C50 STC     CP12,C4,[R3,#320]!
+F30CA4C4 VSHL.U8 Q5,Q2,Q14          ; ASIMD
+63158DCE Undefined instruction
+EE28B798 MCR     CP7,1,R11,C8,C8,4
+F2A411D5 Undefined instruction
+F44A16DA VST1.64 {D17,D18,D19},[R10@64],R10 ; ASIMD
+EDBC2852 LDC     CP8,C2,[R12,#328]!
+F377EE29 Undefined instruction
+53E522F0 Undefined instruction
+EED07C8D CDP     CP12,13,C7,C0,C13,4
+F27ABE8D Undefined instruction
+F4C39DD8 Undefined instruction
+ED662A64 VSTMDB  R6!,{S5-S104}      ; VFP or ASIMD required ; *** Unpredictable
+F3724A51 Undefined instruction
+17342BED LDRNE   R2,[R4,-R13,ROR #23]!
+EE719BE9 VSUB.F64 D25,D17,D25       ; VFP
+F295320F Undefined instruction
+F44A4945 VST2.16 {D20,D22},[R10],R5 ; ASIMD
+ED3079F4 LDC     CP9,C7,[R0,#-976]!
+F3D60813 Undefined instruction
+A55CB8D9 LDRGEB  R11,[R12,#-2265]
+EEB7BEBA MRC     CP14,5,R11,C7,C10,5
+F277B94A Undefined instruction
+F48CDEC5 Undefined instruction
+EDD3800F Undefined instruction
+F39DB2A6 Undefined instruction
+9E62282 STMEQIB R6!,{R1,R7,R9,R13}^  ; *** ! and ^
