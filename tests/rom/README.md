@@ -8,6 +8,7 @@ keep doing, whichever way it was built. `tests/run.sh` runs them (`rom-*`); each
 |---|---|---|
 | `rom-ramfs` | `ramfs.bas` | RamFS (FileCore on the RAM disc): resize, create, write, read back, rename, delete, lock |
 | `rom-zeropain` | `zeropain.bas` | ZeroPain's marker text for reads of the zero page, and again after `RMReInit` |
+| `rom-zeropain-log` | `zeropain-log.bas` | a user-mode and an SVC-mode read of the zero page each leave an entry (Time, DFAR, registers, mode) in the `ZeroPain` fault log |
 | `rom-zeropain-gone` | `zeropain-gone.bas` | without ZeroPain, a read of the zero page aborts |
 | `rom-screenmodes` | `screenmodes.bas` | ScreenModes: `LoadModeFile` (the MDF parser) and `SaveModeFile` write the loaded modes back |
 | `rom-jpeg-info` | `jpeginfo.bas`, `colour.jpg`, `grey.jpg` | SpriteExtend's JPEG decoder: `JPEG_FileInfo` (size, greyscale flag) and `JPEG_Info` |

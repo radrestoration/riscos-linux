@@ -187,6 +187,7 @@ check soundctrl 0 '^channels [1-9][0-9]* block 16 mute 0 gain -96$' 60 '' -- \
 ROM=IXFS:\$.$(printf '%s' "${HERE#/}" | tr './' '/.').rom
 check rom-ramfs 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.ramfs/bas"
 check rom-zeropain 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.zeropain/bas"
+check rom-zeropain-log 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.zeropain-log/bas"
 check rom-zeropain-gone 125 'RISC OS error: Internal error: abort on data transfer' 60 '' -- \
   -c "BASIC -quit $ROM.zeropain-gone/bas"
 check rom-screenmodes 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.screenmodes/bas"
