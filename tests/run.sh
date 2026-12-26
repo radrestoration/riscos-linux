@@ -193,6 +193,28 @@ check rom-zeropain-gone 125 'RISC OS error: Internal error: abort on data transf
 check rom-screenmodes 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.screenmodes/bas"
 check rom-jpeg-info 0 '^PASS$' 60 '' -- -c "Set Test\$Dir $ROM
 BASIC -quit $ROM.jpeginfo/bas"
+# IXFS (tests/rom/ixsupport.bas): the test makes and removes a directory in the host's $TMPDIR
+IXT=IXFS:\$.$(printf '%s' "${TMPDIR:-/tmp}" | sed 's|^/||' | tr './' '/.')
+check rom-ixsupport 0 '^PASS$' 60 '' -- -c "Set Test\$Dir $ROM
+Set Test\$Tmp $IXT
+BASIC -quit $ROM.ixsupport/bas"
+# Freeway (tests/rom/freeway.bas): started with the host's UDP ports free it runs ("Module is: Freeway"); with them held its initialisation
+# fails and the module leaves again each time ("init 4 error"); both must leave the RMA sound (the program ends with PASS)
+check rom-freeway 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.freeway/bas"
+check rom-freeway-help 0 '^Module is: Freeway ' 60 '' -- -c "BASIC -quit $ROM.freeway/bas"
+if [ ${#want[@]} -eq 0 ] || printf '%s\n' "${want[@]}" | grep -qx rom-freeway-held; then
+  hold=$(mktemp)
+  perl -MIO::Socket::INET -e '$| = 1; my @s = map { IO::Socket::INET->new(Proto => "udp", LocalPort => $_) or exit 2 } (32770, 32771); print "held\n"; sleep 100' >"$hold" 2>&1 &
+  holdpid=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q held "$hold" && break; sleep 0.5; done
+  if grep -q held "$hold"; then
+    check rom-freeway-held 0 '^init 4 error' 60 '' -- -c "BASIC -quit $ROM.freeway/bas"
+  else
+    echo "SKIP  rom-freeway-held (cannot hold the UDP ports 32770/32771)"
+  fi
+  kill $holdpid 2>/dev/null; wait $holdpid 2>/dev/null
+  unlink "$hold"
+fi
 check rom-disassemble 0 '^PASS$' 90 '' -- -c "Set Test\$Dir $ROM
 BASIC -quit $ROM.disasm/bas"
 check rom-exception-dump 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.excdump/bas"
@@ -315,6 +337,20 @@ desk () {
 ROMD=IXFS:\$.$(printf '%s' "${HERE#/}" | tr './' '/.').rom
 desk rom-jpeg-plot 124 screen.png "70 410 4488cc 80 400 6666aa 90 390 aa22aa 105 420 cccc88 200 420 222222 220 410 888888 230 400 bbbbbb" -- -t 40 -w 25 -g 1024x768 -c "Set Test\$Dir $ROMD
 BASIC -quit $ROMD.jpegplot/bas"
+# ColourPicker (tests/rom/colourpicker.bas): ColourPicker_OpenDialogue draws its dialogue; pixels of it, as the shipped ROM draws it
+desk rom-colourpicker 0 screen.png "133 411 eeeeaa 139 648 ff7733 361 407 ffffbb 174 599 cc0000 208 641 dd9911 124 561 00cc00 144 531 448800 352 415 cccc88" -- -t 50 -w 30 -c "BASIC -quit $ROMD.colourpicker/bas"
+# Filer_Action (tests/rom/fileraction.bas): copy, move and delete as the Filer asks; the exit status is 0 if the RAM disc is as it should be
+desk rom-filer-action 0 screen.png "" -- -t 100 -w 60 -c "BASIC -quit $ROMD.fileraction/bas"
+# the ROM applications (tests/rom/apps.bas starts the one named in Test$App with a file to open): pixels of its window, as the shipped ROM draws it
+desk rom-app-edit 0 screen.png "135 322 bbbbbb 99 319 000000 114 322 cccccc 105 322 dddddd 321 325 333333 243 328 111111 165 73 222222 243 322 bbbb77" -- -t 60 -w 25 -c "Set Test\$App edit
+BASIC -quit $ROMD.apps/bas"
+desk rom-app-draw 0 screen.png "39 442 4488cc 30 364 9999dd 90 286 eeeeee 486 286 bbbbbb 105 286 ffffbb 57 286 cccccc 597 40 aaaaaa 21 397 8888cc" -- -t 60 -w 25 -c "Set Test\$App draw
+BASIC -quit $ROMD.apps/bas"
+desk rom-app-paint 0 screen.png "36 388 333333 30 385 ffffff 69 385 000000 48 385 777777 204 451 eeeeaa 300 454 ffbbff 165 73 222222 177 391 555555" -- -t 60 -w 25 -c "Set Test\$App paint
+BASIC -quit $ROMD.apps/bas"
+desk rom-app-chars 0 screen.png "147 340 cccccc 120 337 eeeeee 597 337 bbbbbb 315 418 aaeeee 333 343 555555 597 586 ffbbff 165 73 222222 141 379 eeeeaa" -- -t 60 -w 25 -c "Set Test\$App chars
+BASIC -quit $ROMD.apps/bas"
+BASIC -quit $ROMD.apps/bas"
 desk desktop-window 0 screen-1.png "220 300 ffffff 260 350 dddddd" -- "$T/t_wimp"
 desk desktop-exit-status 4 screen-1.png "220 300 ffffff" -- "$T/t_wimp" exit 4
 desk desktop-closed 4 screen.png "220 300 666666" -- "$T/t_wimp" exit 4

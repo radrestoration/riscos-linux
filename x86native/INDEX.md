@@ -136,6 +136,7 @@ that this port leaves out, with reasons: the comment in `riscos-recipes/recipes/
 | **Everything** | `QEMU=<qemu> x86native/tests/regress.sh [quick]` | every UnixLib test on both ABIs, in qemu's process and as Linux processes, each checked for what it must print, and the modules on both ABIs (48 checks; about 15 minutes) |
 | Stress, leaks | `QEMU=<qemu> x86native/tests/stress.sh` | 40 runs in each mode (no leaked slot, pipe or process), 40 module load/kill cycles, a module called from a Linux process, 3M SWIs then 1.5G of computing with the tick on |
 | Proxy | `QEMU=<qemu> X86RUN=<loader> tests/proxy.sh` | in the desktop (`tests/desktop-run.sh`), an observer Wimp task counts null events while a hog task computes for 4 s: starved when the hog runs in qemu's process, not when it is a Linux process (about 4 minutes) |
+| Events | `QEMU=<qemu> X86RUN=<loader> tests/events.sh` | a Linux-process Wimp task computes while another task sends it a redraw, an open request, a click and a recorded message; all must reach it |
 | Redraw | `QEMU=<qemu> tests/redraw.sh` | a Wimp task run as a Linux process computes inside its redraw loop; every `Wimp_GetRectangle` must succeed |
 | x86-64 modules | `QEMU=<qemu> x86native/tests/modules.sh [-m64\|-mx32]` (the module's ABI) | RMLoad, the module's commands, SWIs from a native program (a module making SWIs inside a SWI: nesting), a service call, faults in module code (12 in a row, then it still works), RMKill, reload |
 | Linux process | `LINUXPROC=<heap MB, or 1> QEMU=<qemu> unixlib/tests/run.sh process` (any test: the variable runs it that way) | the program is a separate Linux process (`raw getpid`/`getppid` differ from qemu's), RISC OS reads its stack, heap and data buffers and writes into its heap. All tests pass this way, `callback` included; `threads`, `cxxthreads` and `sound` need `LINUXPROC=384` (heap) |
@@ -161,7 +162,8 @@ before. The program and UnixLib are unchanged apart from the heap: the gate name
 **The proxy (so the desktop goes on while the process computes).** `X86Spawn` returns at once, and `x86run` becomes the process's
 proxy: a small ARM loop (`x86_proxy_loop`) that calls `NativeSupport_X86Wait` (&5AF49). If the process has asked for a SWI, qemu
 runs it through the stub as before. If it is computing and is a Wimp task (qemu sees its `Wimp_Initialise`), `X86Wait` returns the
-pollword's address and the loop calls `Wimp_Poll` for the pollword alone (events 0-19 masked), which gives every other task the
+pollword's address and a mask, and the loop calls `Wimp_PollIdle` for the pollword and whatever the process's own last `Wimp_Poll`
+let through (null events always off), which gives every other task the
 machine. A watcher thread in qemu (`rx86_watch`) sets the pollword when the process's pipe has something (a request, or its end);
 the proxy polls with `Wimp_PollIdle`, so it looks again within a centisecond even when the Wimp does not scan the pollword (with no other
 task busy the Wimp sleeps in the machine's idle state and never does: found when OpenTTD, which had no other task to keep the Wimp awake,
@@ -170,8 +172,12 @@ enough (`spinning`): a program that makes SWIs one after another, as OpenTTD doe
 tick for each. A process that isn't a Wimp task still blocks the CPU thread in
 `X86Wait`, as a command-line program has always held the machine. Test: `tests/proxy.sh` (an observer task counts its null events in
 quarter seconds while a hog computes 4 s without polling: starved for 4 s when the hog is in qemu's process, never when it is a
-Linux process). **Limits:** Wimp events for the process's windows (clicks, redraws, messages) wait while it computes, because the proxy
-masks them (the process sees them at its next `Wimp_Poll`): not tested with real clicks. **Not in a redraw loop:** the Wimp allows no `Wimp_Poll` between
+Linux process). **Events while it computes:** the proxy's poll is a real poll of the process's task, so what it returns (a redraw, open or
+close request, click, key, message) can't be asked for again, and masking it isn't the answer: a masked redraw stays pending and the Wimp
+never returns from the poll, which froze the desktop (!Paint, 26 Dec 2026). The loop hands the event to qemu (`X86Wait` with bit 31 of
+R0), which keeps it and answers the process's next `Wimp_Poll` with it; no more proxy polls until then, nor while the process has a redraw
+or a recorded message to deal with, so the desktop waits while it computes with one of those outstanding. Test: `tests/events.sh`.
+**Not in a redraw loop:** the Wimp allows no `Wimp_Poll` between
 `Wimp_RedrawWindow` (or `Wimp_UpdateWindow`) and the last `Wimp_GetRectangle`, so qemu notes that a redraw is open and `X86Wait` waits for
 the process there instead of yielding (the desktop waits with it). Without this `Wimp_GetRectangle` failed and NetSurf, which doesn't check,
 redrew for ever under the hourglass. Test: `tests/redraw.sh`. **The reverse gate works for a process** (`X86Call` sends the process a call, which it runs
@@ -213,7 +219,8 @@ made in the 2 GB test VM (a clear message from `x86run`); running out of the hea
   filter as ARM code). Real threads would need the Linux-process mode (below) extended.
 - **Linux-process mode (`X86Run$Linux`):** works for every test and for OpenTTD in a window; a Wimp task that is a Linux process no
   longer stops the desktop while it computes (the proxy, above). The reverse gate works for a process. Still missing: Escape; memory RISC OS makes isn't shared (`mmap` fails; the heap is the fixed region); Wimp events for
-  its windows wait while it computes (not tested with real clicks); running out of the heap faults instead of failing `malloc`.
+  its windows are kept for its next `Wimp_Poll` (one at a time); a pointer a SWI returns into RISC OS's own memory reads as it was when the process started (`OS_ChangedBox`'s is copied for the process:
+  !Paint drew but showed nothing without that; any other such SWI needs the same); running out of the heap faults instead of failing `malloc`.
 - **Modules:** `modules/README.md`. Calls come in the CPU thread one at a time; no IRQ-context calls, no GSTrans
   command flags, `*Configure`, or messages files; ELF relocations must be RELATIVE; `X86ModuleFree` while the
   module is inside a call is refused without telling the shim.

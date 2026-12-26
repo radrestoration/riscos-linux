@@ -88,7 +88,9 @@ struct rx86_gate {              /* what the native entry point is given: in gues
 #define RX86_ERRBLOCK 96        /* 4 bytes of error number, then the text */
 #define RX86_SPIN_MS 2          /* X86Wait waits this long for a request before it lets the desktop run */
 #define RX86_POLLWORD 56        /* a Linux process's pollword (in the gate: after reserved): see rx86_watch */
-#define RX86_STACK_BELOW 256
+#define RX86_EVENT 0x80000000u  /* X86Wait's r0: the proxy's poll returned an event */
+#define RX86_CHANGEDBOX 256     /* a Linux process's copy of the VDU driver's changed box (OS_ChangedBox) */
+#define RX86_STACK_BELOW 288
 #define RX86_NEST 4             /* nested calls from the ARM side (X86Call) */
 #define RX86_CB_STACK (128 * 1024)
 /* what the two processes say to each other (a program run with X86Spawn): REQ (a SWI: status = how many calls from the
@@ -129,6 +131,10 @@ struct rx86 {
     int wimp;                   /* the process is a Wimp task (it has made Wimp_Initialise) */
     int spinning;               /* X86Wait waits for its next request a little (it made the last one soon enough) */
     int redraw;                 /* it is in a redraw loop (Wimp_RedrawWindow ... Wimp_GetRectangle): see X86Wait */
+    uint32_t pollmask;          /* the mask of its last Wimp_Poll: what the proxy polls with */
+    uint32_t event, event_r2;   /* an event the proxy's poll returned (0: none), kept for its next Wimp_Poll */
+    uint32_t event_block[64];
+    int hold;                   /* it has a redraw or a recorded message to deal with: no poll until it has */
     int watching, rearm_fd, stop_fd;    /* its watcher thread (rx86_watch), and the eventfds for it */
     pthread_t watcher;
     char name[256];              /* the program's name (the loader's, r8 of X86Spawn): the process is called this */
@@ -372,6 +378,7 @@ static void rx86_dispatch(struct rx86_arm *env, struct rx86 *c)
 }
 
 static void rx86_pw_clear(struct rx86 *c);
+static void rx86_child_next(struct rx86 *c, struct rx86_msg *m);
 /* the parent: wait until the child wants a SWI run, or has ended */
 static void rx86_child_take(struct rx86 *c, const struct rx86_msg *m)
 {
@@ -391,16 +398,21 @@ static void rx86_child_take(struct rx86 *c, const struct rx86_msg *m)
     }
 }
 
+static void rx86_child_next(struct rx86 *c, struct rx86_msg *m)
+{
+    if (c->has_pend) {
+        *m = c->pend;
+        c->has_pend = 0;
+    } else if (!rx86_pipe_io(c->from_peer, m, sizeof *m, false)) {
+        m->type = RXM_EXIT;                 /* it died: crashed or killed */
+        m->status = 137;
+    }
+}
+
 static void rx86_child_wait(struct rx86 *c)
 {
     struct rx86_msg m;
-    if (c->has_pend) {
-        m = c->pend;
-        c->has_pend = 0;
-    } else if (!rx86_pipe_io(c->from_peer, &m, sizeof m, false)) {
-        m.type = RXM_EXIT;                  /* it died: crashed or killed */
-        m.status = 137;
-    }
+    rx86_child_next(c, &m);
     rx86_child_take(c, &m);
 }
 
@@ -507,19 +519,61 @@ static void rx86_watch_stop(struct rx86 *c)
     c->wimp = 0;
 }
 
+static bool rx86_is_poll(uint32_t swi)
+{
+    swi &= 0xfdffff;
+    return swi == 0x400C7 || swi == 0x400E1;     /* Wimp_Poll, Wimp_PollIdle */
+}
+
+/* The proxy's poll is a real poll of the process's task, so what it returns is the process's: nothing else will
+   give it again (but a redraw, which stays pending). Keep it, and no more polls until the process has had it. */
+static void rx86_keep_event(struct rx86_arm *env, struct rx86 *c)
+{
+    uint32_t reason = rx86_arm_reg(env, 1), block = rx86_arm_reg(env, 3);
+    if (reason == 0 || reason == 13 || !rx86_h2g_valid(rx86_g2h(block))) {
+        return;                                 /* (nulls and the pollword are the proxy's own) */
+    }
+    c->event = reason;
+    c->event_r2 = rx86_arm_reg(env, 2);          /* (a message's sender) */
+    memcpy(c->event_block, rx86_g2h(block), sizeof c->event_block);
+}
+
+/* the process's Wimp_Poll, answered with the event kept: RISC OS isn't asked */
+static void rx86_give_event(struct rx86 *c, const struct rx86_msg *req)
+{
+    struct rx86_msg m = *req;
+    m.type = RXM_REPLY;
+    m.v = 0;
+    memcpy(rx86_g2h(req->regs[1]), c->event_block, sizeof c->event_block);
+    m.regs[0] = c->event;
+    m.regs[2] = c->event_r2;
+    c->pollmask = req->regs[0];
+    c->hold = c->event == 1 || c->event == 18;  /* Redraw_Window_Request, User_Message_Recorded */
+    c->event = 0;
+    if (c->watching) {
+        rx86_pw_clear(c);
+    }
+    rx86_pipe_io(c->to_peer, &m, sizeof m, true);
+}
+
 /* NativeSupport_X86Wait (&5AF49): r0 = the program's number. Runs the process's next request, or its end
    (the stub, as X86Resume leaves: this SWI doesn't return then). If there is none and it is a Wimp task: returns
-   r0 = 0 and r2 = the pollword's address; else waits for it. */
+   r0 = 0, r1 = 1, r2 = the pollword's address and r3 = the mask to poll with; else waits for it.
+   With bit 31 of r0 set, the proxy's poll has returned an event: r1 = its reason code, r2 = as Wimp_Poll
+   returned it, r3 = the block. */
 static bool riscos_x86_wait(struct rx86_arm *env)
 {
-    uint32_t id = rx86_arm_reg(env, 0);
+    uint32_t r0 = rx86_arm_reg(env, 0), id = r0 & ~RX86_EVENT;
     struct rx86 *c = (id >= 1 && id <= RX86_MAX) ? &rx86_tab[id - 1] : NULL;
     if (!c || !c->child || c->is_child || c->state == RX86_FREE) {
         rx86_arm_set_reg(env, 0, 0);
         rx86_arm_set_flags(env, RX86_PSR_V);
         return true;
     }
-    bool idle_ok = c->wimp && c->watching && !c->has_pend && !c->redraw;
+    if (r0 & RX86_EVENT) {
+        rx86_keep_event(env, c);
+    }
+    bool idle_ok = c->wimp && c->watching && !c->has_pend && !c->redraw && !c->event && !c->hold;
     if (!c->wimp && !c->has_pend) {
         /* not a Wimp task: wait for it, but not for good; RISC OS's interrupts (callbacks, timers) need the ARM side to run */
         struct pollfd p = { c->from_peer, POLLIN, 0 };
@@ -540,6 +594,10 @@ static bool riscos_x86_wait(struct rx86_arm *env)
             rx86_arm_set_reg(env, 0, 0);
             rx86_arm_set_reg(env, 1, 1);               /* Wimp_PollIdle, for this pollword */
             rx86_arm_set_reg(env, 2, c->gate_addr + RX86_POLLWORD);
+            /* the process's own mask, so that the Wimp keeps or drops for it what it would anyway; but not the
+               null events (the proxy's time-out), redraws (masked, the Wimp never returns from the poll),
+               open and close (delivered whatever the mask) or the pollword (the proxy's): bit 22 = r3 is one */
+            rx86_arm_set_reg(env, 3, (c->pollmask & 0x000fdff0) | (1u << 22));
             rx86_arm_set_flags(env, 0);
             return true;
         }
@@ -547,7 +605,16 @@ static bool riscos_x86_wait(struct rx86_arm *env)
     }
     rx86_cur = c;
     c->state = RX86_RUNNING;
-    rx86_child_wait(c);                         /* (it has something: or waits) */
+    struct rx86_msg m;
+    rx86_child_next(c, &m);                     /* (it has something: or waits) */
+    if (c->event && m.type == RXM_REQ && rx86_is_poll(m.swi) && rx86_h2g_valid(rx86_g2h(m.regs[1]))) {
+        rx86_give_event(c, &m);
+        rx86_arm_set_reg(env, 0, 0);
+        rx86_arm_set_reg(env, 1, 0);            /* (round the loop again) */
+        rx86_arm_set_flags(env, 0);
+        return true;
+    }
+    rx86_child_take(c, &m);
     rx86_dispatch(env, c);
     return true;
 }
@@ -563,15 +630,29 @@ static void rx86_child_reply(struct rx86_arm *env, struct rx86 *c)
     }
     m.v = rx86_arm_flags(env) & RX86_PSR_NZCV;
     uint32_t swi = c->swi & 0xfdffff;
+    /* OS_ChangedBox returns a pointer to the kernel's own block, which the process has only as it was when it was
+       started (!Paint redrew an empty box: nothing it drew showed): it is given a copy in its own memory */
+    if (swi == 0x5A && !(m.v & RX86_PSR_V) && rx86_h2g_valid(rx86_g2h(m.regs[1]))) {
+        memcpy(rx86_g2h(c->gate_addr + RX86_CHANGEDBOX), rx86_g2h(m.regs[1]), 20);
+        m.regs[1] = c->gate_addr + RX86_CHANGEDBOX;
+    }
+    if (rx86_is_poll(swi)) {
+        c->pollmask = c->regs[0];               /* (c->regs: as it asked) */
+        c->hold = !(m.v & RX86_PSR_V) && (m.regs[0] == 1 || m.regs[0] == 18);
+    } else if (swi == 0x400E7) {                /* Wimp_SendMessage: a recorded message is answered */
+        c->hold = 0;
+    }
     if (swi == 0x400C0 && !(m.v & RX86_PSR_V)) {               /* Wimp_Initialise: it is a Wimp task now */
         c->wimp = 1;
+        c->pollmask = c->event = c->hold = 0;
     } else if (swi == 0x400DD) {                /* Wimp_CloseDown */
         c->wimp = 0;
-        c->redraw = 0;
+        c->redraw = c->event = c->hold = 0;
     } else if (swi >= 0x400C8 && swi <= 0x400CA) {  /* Wimp_RedrawWindow, _UpdateWindow, _GetRectangle */
         /* The Wimp allows no Wimp_Poll until the last rectangle is done: however long the process takes over
            one, X86Wait must wait for it, or the next Wimp_GetRectangle fails */
         c->redraw = !(m.v & RX86_PSR_V) && m.regs[0] != 0;
+        c->hold = 0;
     }
     rx86_pipe_io(c->to_peer, &m, sizeof m, true);
 }
@@ -837,6 +918,8 @@ static void rx86_spawn_child(struct rx86_arm *env, struct rx86 *c)
     c->to_peer = p2c[1];
     c->from_peer = c2p[0];
     c->wimp = 0;
+    c->redraw = c->event = c->hold = 0;
+    c->pollmask = 0;
     c->spinning = 1;
     c->has_pend = 0;
     c->state = RX86_RUNNING;

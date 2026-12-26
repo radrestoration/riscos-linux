@@ -342,7 +342,7 @@ fi
 if [ "${1:-}" = --disc-root ]; then
   T=$(mktemp -d "$WORK/disc.XXXXXX"); fpid=
   disc_cleanup () {
-    umount -l "$T/root/dev" "$T/root/proc" 2>/dev/null || true
+    umount -l "$T/root/dev" "$T/root/proc" "$T/root/riscos" 2>/dev/null || true
     if [ -n "$fpid" ]; then umount "$T/root" 2>/dev/null || umount -l "$T/root" 2>/dev/null || true; wait "$fpid" 2>/dev/null || true; fi
     rm -rf "$T"
   }
@@ -359,6 +359,13 @@ if [ "${1:-}" = --disc-root ]; then
       while IFS= read -r f; do [ ! -f "$f" ] && [ ! -L "$f" ] || printf '%s\n' "$f"; done |
       tar -cf "$T/packaged.tar" --verbatim-files-from -T - )
   rm -rf "$T/root/var/lib/riscos/packman"
+  # /riscos is worked on in a directory of its own, mounted over the image's, and copied in when it is finished, as new
+  # files only: fuse2fs (1.47.2, with libfuse 3.18) doesn't truncate a file opened to be overwritten, so a shorter file
+  # written over a longer one kept the old one's end ("File 'n' not found" from !Updates.!Boot at start-up)
+  # (tar, not cp -a: cp can't set what fuse2fs reports as a file's permissions on another file system)
+  tree_copy () { tar -C "$1" --xattrs --xattrs-include='user.*' -cf - . | tar -C "$2" --xattrs --xattrs-include='user.*' -xpf -; }
+  mkdir "$T/riscos"; tree_copy "$T/root/riscos" "$T/riscos"
+  mount --bind "$T/riscos" "$T/root/riscos"
   harddisc_into "$T/root" "$T/root/usr/share/riscos/packman-app/!PackMan"
   tar -xpf "$T/packaged.tar" -C "$T/root"
   # and riscos-harddisc's files from its package itself (WORK/debs, the version the image has), so that an image whose
@@ -380,6 +387,9 @@ if [ "${1:-}" = --disc-root ]; then
   in_disc /var/lib/dpkg/info/riscos-harddisc.postinst configure
   in_disc sh -c '[ ! -x /usr/lib/riscos/place-packman ] || /usr/lib/riscos/place-packman'
   umount -l "$T/root/dev"; umount -l "$T/root/proc"
+  umount "$T/root/riscos"
+  find "$T/root/riscos" -mindepth 1 -delete
+  tree_copy "$T/riscos" "$T/root/riscos"
   umount "$T/root"; wait "$fpid"; fpid=
   e2fsck -fn "$T/new.img?offset=$(( (START_MB + BOOT_MB) * 1048576 ))" >/dev/null 2>&1 ||
     { echo "mkimage --disc: the new root file system doesn't check: the image is left as it was" >&2; exit 1; }

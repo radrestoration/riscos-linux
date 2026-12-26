@@ -39,27 +39,41 @@ __asm__ (
   /* The proxy loop of a Linux process (the program itself runs in another process; this task is what
      RISC OS sees of it). X86Wait runs the process's next SWI request, through the stub above, or its
      end, through the exit stub below, and doesn't return then. If the process is computing and is a
-     Wimp task it returns r1 = 1 and the pollword's address in r2 (r0 = 0); one that isn't returns r1 = 0 every 10 ms, and the Wimp_PollIdle here, for the pollword
-     and the time alone, gives every other task the machine until the process wants a SWI run. */
+     Wimp task it returns r1 = 1, the pollword's address in r2 and a poll mask in r3 (r0 = 0); one that isn't returns
+     r1 = 0 every 10 ms. The Wimp_PollIdle here gives every other task the machine until the process wants a SWI
+     run. It polls the process's own task, so an event it returns goes back to qemu (X86Wait with bit 31 of r0 set),
+     which answers the process's next Wimp_Poll with it. */
   "	.global x86_proxy_loop\n"
   "x86_proxy_loop:\n"
   "	ldr	r11, =x86_proxy_id\n"
   "	ldr	r11, [r11]\n"
   "	mov	r0, r11\n"
-  "	swi	0x5af49\n"
+  "1:	swi	0x5af49\n"
   "	cmp	r1, #0\n"		/* r1 = 0: nothing to wait on (not a Wimp task): look again, so RISC OS runs meanwhile */
   "	beq	x86_proxy_loop\n"
+  "	mov	r4, r3\n"		/* the mask to poll with */
   "	mov	r3, r2\n"
   /* Wimp_PollIdle, for at most a centisecond: the pollword alone isn't enough. With no other task busy the Wimp sleeps in
      the machine's idle state and doesn't look at pollwords until something wakes it. The null events come every
      centisecond, so the proxy looks again then, and sooner when the Wimp does scan the pollword. */
   "	swi	0x20042\n"		/* OS_ReadMonotonicTime */
   "	add	r2, r0, #1\n"
-  "	ldr	r0, =0x4ffffe\n"	/* events 1-19 masked, null events and the pollword's wanted */
+  "	mov	r0, r4\n"
   "	ldr	r1, =x86_pollblock\n"
   "	swi	0x600e1\n"		/* Wimp_PollIdle */
-  "	bvc	x86_proxy_loop\n"
-  "	mov	r0, #129\n"		/* it failed: wait a centisecond, not spin */
+  "	bvs	2f\n"
+  "	cmp	r0, #0\n"		/* a null event, or the pollword's: look again */
+  "	cmpne	r0, #13\n"
+  "	beq	x86_proxy_loop\n"
+  /* any other event is the process's, not ours: give it to qemu (r0 = the reason, r2 as the Wimp left it) */
+  "	mov	r1, r0\n"
+  "	ldr	r3, =x86_pollblock\n"
+  "	ldr	r11, =x86_proxy_id\n"
+  "	ldr	r11, [r11]\n"
+  "	orr	r0, r11, #0x80000000\n"
+  "	b	1b\n"
+  "2:\n"
+  "	mov	r0, #129\n"		/* the poll failed: wait a centisecond, not spin */
   "	mov	r1, #1\n"
   "	mov	r2, #0\n"
   "	swi	0x20006\n"
