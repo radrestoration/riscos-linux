@@ -350,7 +350,6 @@ desk rom-app-paint 0 screen.png "36 388 333333 30 385 ffffff 69 385 000000 48 38
 BASIC -quit $ROMD.apps/bas"
 desk rom-app-chars 0 screen.png "147 340 cccccc 120 337 eeeeee 597 337 bbbbbb 315 418 aaeeee 333 343 555555 597 586 ffbbff 165 73 222222 141 379 eeeeaa" -- -t 60 -w 25 -c "Set Test\$App chars
 BASIC -quit $ROMD.apps/bas"
-BASIC -quit $ROMD.apps/bas"
 desk desktop-window 0 screen-1.png "220 300 ffffff 260 350 dddddd" -- "$T/t_wimp"
 desk desktop-exit-status 4 screen-1.png "220 300 ffffff" -- "$T/t_wimp" exit 4
 desk desktop-closed 4 screen.png "220 300 666666" -- "$T/t_wimp" exit 4
