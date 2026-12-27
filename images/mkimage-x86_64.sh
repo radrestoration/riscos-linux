@@ -34,7 +34,7 @@
 #              the published packages: ~100 MB) stay
 #   ROLPKG     riscos-rolpkg with the x86-64 changes (default ~/riscos/riscos-rolpkg)
 #   ROM        RISCOS.IMG (default out/rom/RISCOS.IMG: the one rom/ROM names, make rom)
-#   HARDDISC   HardDisc4 (default out/harddisc/HardDisc4: RISC OS Open's, set up by harddisc/fetch.sh, make harddisc)
+#   HARDDISC   HardDisc4 (default out/harddisc-full/HardDisc4: the one disc every x86-64 image has, make harddisc-full)
 #   MODOUT     the RISC OS modules built (default $TOP/out/modules; make modules basicvfp)
 #   ROBENCH_NATIVE   robench/'s native build (make -C robench native RCD_DIR=...)
 #   RISC3D     riscos-risc3d (rol-3d and the package files; default ~/riscos/riscos-risc3d)
@@ -44,7 +44,7 @@
 set -euo pipefail
 : "${TOP:=$(cd "$(dirname "$0")/.." && pwd)}" "${WORK:=$TOP/out/x86_64/build}"
 : "${RCD_DIR:=$HOME/riscos/riscos-crossdev}" "${ROLPKG:=$HOME/riscos/riscos-rolpkg}" "${MODOUT:=$TOP/out/modules}"
-: "${ROM:=$TOP/out/rom/RISCOS.IMG}" "${HARDDISC:=$TOP/out/harddisc/HardDisc4}"
+: "${ROM:=$TOP/out/rom/RISCOS.IMG}" "${HARDDISC:=$TOP/out/harddisc-full/HardDisc4}"
 : "${RISC3D:=$HOME/riscos/riscos-risc3d}" "${OUTIMG:=$WORK/riscos-x86_64.img}" "${ROBENCH_NATIVE:=$TOP/robench/out/robench-native}"
 : "${X86RUN:=$TOP/x86native/out/x86run,ff8}"
 : "${V_ROM:=5.31-49}" "${V_SUPPORT:=1.0.0106-1~x86.1}" "${V_PRINT:=1.0.0090-1~x86.1}"
@@ -208,7 +208,7 @@ harddisc_into () {
   # this is there
   hd=$R/riscos/HardDisc4
   mkdir -p "$hd/!Boot/Resources/!Packages" "$hd/!Boot/Choices/PackMan"
-  # (a HardDisc4 with disc layers, DISC=full, already has records of its own packages: their Status lines are kept
+  # (a HardDisc4 with disc layers, already has records of its own packages: their Status lines are kept
   # after PackMan's own, the last line with no newline, as PackMan writes it)
   pst="$hd/!Boot/Resources/!Packages/Status,fff"; old_st=
   [ -f "$pst" ] && old_st=$(cat "$pst")

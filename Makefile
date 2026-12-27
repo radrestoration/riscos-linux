@@ -37,20 +37,11 @@ export RCD_DIR
 RISCOS_TOOLCHAIN ?= $(RCD_DIR)/toolchain/env
 export RISCOS_TOOLCHAIN
 
-# Which hard disc the x86-64 image gets: DISC=full (the default: harddisc-full, HardDisc4 with riscos-recipes' disc
-# layers, LAYERS below) or DISC=harddisc4 (RISC OS Open's HardDisc4 alone). The x86-64 programs (Demo64-x86) are a
-# layer, x86-apps, whose list is harddisc/x86-apps: nothing else is copied onto the disc. Only the x86-64 programs, say:
-#   make image-x86_64 DISC=full LAYERS=x86-apps
-DISC ?= full
-ifeq ($(DISC),harddisc4)
-  HD_DIR := out/harddisc/HardDisc4
-  HD_TARGET := out/harddisc/HardDisc4
-else ifeq ($(DISC),full)
-  HD_DIR := out/harddisc-full/HardDisc4
-  HD_TARGET := harddisc-full
-else
-  $(error DISC=$(DISC): it is harddisc4 or full)
-endif
+# The x86-64 image's hard disc: one only, so every image (VM, stick, installed disk) has the same files. It is
+# harddisc-full: HardDisc4 with riscos-recipes' disc layers (LAYERS below); the x86-64 programs (Demo64-x86) are the
+# layer x86-apps, whose list is harddisc/x86-apps: nothing else is copied onto the disc.
+HD_DIR := out/harddisc-full/HardDisc4
+HD_TARGET := harddisc-full
 
 all: qemu modules rom tools programs
 
@@ -126,7 +117,7 @@ image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) basicvfp
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh
-# Only the hard disc, in the image already made (after changing the disc: DISC=full, a layer, harddisc/x86-apps): the
+# Only the hard disc, in the image already made (after changing the disc: a layer, harddisc/x86-apps): the
 # image's root file system is unpacked in a scratch directory under out/x86_64/build, its HardDisc4 replaced and the
 # PackMan packages put in again, and packed back; the Debian system, the kernel and the boot partition stay as built.
 image-x86_64-disc: $(HD_TARGET)

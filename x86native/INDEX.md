@@ -80,7 +80,7 @@ rewrites a missing one) and marks the three packages manual (`rol-info` purges a
   process: hundreds throughout. (The observer shows the per-program way to ask for the mode: set `X86Run$Linux`, start the task, wait
   half a second for the loader to read it, unset it.)
 - **The disc's x86-64 programs:** there is no overlay any more. Each program in `HardDisc4.Demo64-x86` is a
-  riscos-recipes recipe; `harddisc/x86-apps` lists them, and `make harddisc-full` (`DISC=full`) lays them over HardDisc4
+  riscos-recipes recipe; `harddisc/x86-apps` lists them, and `make harddisc-full` lays them over HardDisc4
   as the `x86-apps` layer, with everything in `manifest.tsv`. `make image-x86_64-disc` puts a changed disc into the
   image already made, without building the rest again.
 - **The image** is built in `out/x86_64/build` (`WORK=`), not `/tmp`: on this machine `/tmp` is RAM, and the
