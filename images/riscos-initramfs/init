@@ -20,7 +20,8 @@ say() { echo "initramfs: $*"; echo "<6>initramfs: $*" > /dev/kmsg 2>/dev/null; }
 
 # A file system is a module too, and no hardware names it: rol-modd loads what its list /riscos/modules/load names, always
 mkdir -p /riscos/modules
-echo ext4 > /riscos/modules/load
+# ext4 asks for crc32c when it mounts; only CPUs with SSE4.2 have a driver for it that their own name loads
+printf 'crc32c_generic\next4\n' > /riscos/modules/load
 [ "$rootfstype" = auto ] || echo "$rootfstype" >> /riscos/modules/load
 
 dev= tries=0
