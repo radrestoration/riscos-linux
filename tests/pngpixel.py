@@ -2,7 +2,11 @@
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 """pngpixel.py FILE X Y...: print the colour (RRGGBB) of each pixel X,Y
 (from the top left) of an 8-bit RGB or RGBA PNG with no interlacing,
-such as rol-kvm writes. Also prints the size first, as WxH."""
+such as rol-kvm writes. Also prints the size first, as WxH.
+
+pngpixel.py FILE hash: print the size, then the SHA-256 of all the pixels
+(RGB), to check a whole screen against a stored value."""
+import hashlib
 import struct
 import sys
 import zlib
@@ -45,11 +49,17 @@ def main(path, coords):
         rows.append(line)
         prev = line
     print(f"{w}x{h}")
+    if coords is None:
+        print(hashlib.sha256(b"".join(bytes(r[x * bpp:x * bpp + 3]) for r in rows for x in range(w))).hexdigest())
+        return
     for x, y in coords:
         p = rows[y][x * bpp:x * bpp + 3]
         print(f"{p[0]:02x}{p[1]:02x}{p[2]:02x}")
 
 
 if __name__ == "__main__":
+    if sys.argv[2:] == ["hash"]:
+        main(sys.argv[1], None)
+        sys.exit(0)
     a = [int(v) for v in sys.argv[2:]]
     main(sys.argv[1], list(zip(a[0::2], a[1::2])))

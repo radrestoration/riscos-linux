@@ -1,0 +1,5 @@
+Dir. Resources:$.Apps.!Chars Option 02 (Run) 
+CSD  Resources:"Unset"
+Lib. Resources:"Unset"
+URD  Resources:"Unset"
+!Help        WR/     !Run         WR/    

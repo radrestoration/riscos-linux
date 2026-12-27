@@ -135,6 +135,9 @@ image-x86_64-disc: $(HD_TARGET)
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh --disc
 .PHONY: image-x86_64-disc
+# X86_DISPLAY=none X86_AUDIO=none: a VM with no window or sound (a check of the image or a ROM from a script: timeout 120 make run-x86_64 ...)
+X86_DISPLAY ?= gtk
+X86_AUDIO ?= pa
 X86_RUN_DISK ?= $(CURDIR)/out/x86_64/run.qcow2
 # the image is built first when it is not there (after make clean, say)
 $(X86_IMG):
@@ -149,10 +152,10 @@ run-x86_64: $(X86_IMG)
 	  -drive if=pflash,format=raw,readonly=on,file=$(OVMF) \
 	  -drive if=pflash,format=raw,file=out/x86_64/vars.fd \
 	  -drive if=none,id=hd0,format=qcow2,file=$(X86_RUN_DISK) -device virtio-blk-pci,drive=hd0 \
-	  -device virtio-vga -audiodev pa,id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 -device qemu-xhci -device usb-kbd -device usb-tablet \
+	  -device virtio-vga -audiodev $(X86_AUDIO),id=snd0 -device intel-hda -device hda-duplex,audiodev=snd0 -device qemu-xhci -device usb-kbd -device usb-tablet \
 	  -device virtio-net-pci,netdev=net0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
 	  $(HOST_SHARE_ARGS) $(ROM_SHARE_ARGS) \
-	  -serial file:out/x86_64/serial.log -display gtk
+	  -serial file:out/x86_64/serial.log -display $(X86_DISPLAY)
 # run-x86_64 with the GCC-built ROM (riscos-source's make full-image); GCC_ROM=FILE for another one
 GCC_ROM ?= $(abspath $(CURDIR)/../riscos-source/build/gcc/RISCOS-gcc-full.IMG)
 run-x86_64-gcc:
@@ -223,10 +226,10 @@ check: all
 image:
 	docker build -f docker/Dockerfile -t riscos-linux-testbed .
 
-# clean removes what this tree generated and says what (with sizes); distclean also removes what was downloaded (it needs the network again).
+# clean removes what this tree generated and says what (with sizes); distclean also removes what was downloaded (it needs the network again). (out/bin, the qemu binaries, is kept by clean: a long build; distclean removes it with out.)
 # Downloaded: out/rom, out/harddisc, out/pirom, dl, out/modules (BASICVFP, SharedSound come from RISC OS Open; the rest is quick to rebuild), and the
 # downloads of the x86-64 image build (out/x86_64/build/aptcache, debs, debian).
-GENERATED := out/bin out/fe out/tests out/x86_64/run.qcow2 out/x86_64/vars.fd out/x86_64/serial.log out/x86_64/rom out/x86_64/harddisc \
+GENERATED := out/fe out/tests out/x86_64/run.qcow2 out/x86_64/vars.fd out/x86_64/serial.log out/x86_64/rom out/x86_64/harddisc \
   out/x86_64/build/riscos-x86_64.img out/x86_64/build/grubout out/x86_64/build/site qemu/work
 clean:
 	@for p in $(GENERATED); do [ -e $$p ] && { du -sh $$p; rm -rf $$p; }; done; true

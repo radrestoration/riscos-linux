@@ -46,6 +46,24 @@ check () {
   fi
 }
 
+# same NAME STATUS FILE -- ROL-RUN ARGS...: the whole output (minus BASIC's "Program renumbered") must equal FILE, a copy made on the reference ROM
+same () {
+  local name=$1 status=$2 file=$3
+  shift 4
+  if [ ${#want[@]} -gt 0 ] && ! printf '%s\n' "${want[@]}" | grep -qx "$name"; then return; fi
+  local out rc
+  out=$("$RUN" -t 60 "$@" 2>&1 | grep -v 'Program renumbered'; exit "${PIPESTATUS[0]}")
+  rc=$?
+  if [ "$rc" = "$status" ] && [ "$out" = "$(cat "$file")" ]; then
+    echo "PASS  $name"
+    pass=$((pass + 1))
+  else
+    echo "FAIL  $name: exit $rc (wanted $status), or the output differs from $file"
+    diff <(cat "$file") <(echo "$out") | head -10 | sed 's/^/      | /'
+    fail=$((fail + 1))
+  fi
+}
+
 # xfail NAME TIMEOUT REASON -- ROL-RUN ARGS...: expected to time out.
 xfail () {
   local name=$1 limit=$2 reason=$3
@@ -198,6 +216,18 @@ IXT=IXFS:\$.$(printf '%s' "${TMPDIR:-/tmp}" | sed 's|^/||' | tr './' '/.')
 check rom-ixsupport 0 '^PASS$' 60 '' -- -c "Set Test\$Dir $ROM
 Set Test\$Tmp $IXT
 BASIC -quit $ROM.ixsupport/bas"
+# DOSFS (tests/rom/dosfs.bas): a FAT image made with mtools in $TMPDIR (file type &FC8 by the ,fc8 suffix), used as a directory
+if command -v mformat >/dev/null && command -v mcopy >/dev/null; then
+  DOSD=$(mktemp -d "${TMPDIR:-/tmp}/dosfs.XXXXXX")
+  truncate -s 1440K "$DOSD/disc,fc8" && mformat -i "$DOSD/disc,fc8" -f 1440 :: && printf 'hello dos\n' > "$DOSD/a.txt" && mcopy -i "$DOSD/disc,fc8" "$DOSD/a.txt" ::HELLO.TXT
+  check rom-dosfs 0 '^PASS$' 60 '' -- -c "Set Test\$Dir $ROM
+Set Test\$Dos IXFS:\$.$(printf '%s' "${DOSD#/}" | tr './' '/.').disc
+BASIC -quit $ROM.dosfs/bas"
+else
+  echo "SKIP  rom-dosfs (no mtools)"
+fi
+# ShellCLI: its own entry veneer calls C (r9 in the GCC build): *ShellCLI must reach the greeting and wait for input (rol-run then stops at the prompt, status 117)
+check rom-shellcli 117 'This is the ShellCLI\. Press Return' 30 '' -- -t 10 -c "ShellCLI"
 # Freeway (tests/rom/freeway.bas): started with the host's UDP ports free it runs ("Module is: Freeway"); with them held its initialisation
 # fails and the module leaves again each time ("init 4 error"); both must leave the RMA sound (the program ends with PASS)
 check rom-freeway 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.freeway/bas"
@@ -217,9 +247,13 @@ if [ ${#want[@]} -eq 0 ] || printf '%s\n' "${want[@]}" | grep -qx rom-freeway-he
 fi
 check rom-disassemble 0 '^PASS$' 90 '' -- -c "Set Test\$Dir $ROM
 BASIC -quit $ROM.disasm/bas"
+check rom-disassemble-more 0 '^PASS$' 90 '' -- -c "Set Test\$Dir $ROM
+Set Test\$File disasm-more
+Set Test\$Seed 2718281
+Set Test\$Words 1500
+BASIC -quit $ROM.disasm/bas"
 check rom-exception-dump 0 '^PASS$' 60 '' -- -c "BASIC -quit $ROM.excdump/bas"
-check rom-debugger-help 0 '^Module is: Debugger +2\.08 \(19 Jun 2021\)$' 30 '' -- -c "Help Debugger"
-check rom-debugger-commands 0 '^ShowVFPRegs +Where$' 30 '' -- -c "Help Debugger"
+same rom-debugger-help 0 "$HERE/rom/debugger-help.txt" -- -c "Help Debugger"
 
 # --- programs built with riscos-crossdev ---------------------------------------
 check exit-status 3 'arg2=two words' 60 '' -- "$T/t_exit" 3 'two words'
@@ -317,8 +351,16 @@ desk () {
   secs=$(( ($(date +%s%N) - t0) / 100000000 ))
   secs="$((secs / 10)).$((secs % 10))"
   read -ra px <<<"$pixels"
+  if [ "${px[0]:-}" = hash ]; then   # "hash SHA256": the whole screen
+    want_px="${px[1]} "
+    got=$(python3 -I "$HERE/pngpixel.py" "$dir/$shotname" hash 2>&1 | tail -n +2 | tr '\n' ' ')
+    px=()
+    if [ "$want_px" = "? " ]; then   # "hash ?": print the value to put in the test (the ROM it runs on is the reference)
+      echo "HASH  $name $got"; rm -rf "$dir"; return
+    fi
+  fi
   for ((k = 0; k < ${#px[@]}; k += 3)); do xy+=("${px[k]}" "${px[k + 1]}"); want_px+="${px[k + 2]} "; done
-  got=
+  [ "${got:-}" ] || got=
   [ ${#xy[@]} -eq 0 ] ||
     got=$(python3 -I "$HERE/pngpixel.py" "$dir/$shotname" "${xy[@]}" 2>&1 | tail -n +2 | tr '\n' ' ')
   if [ "$rc" = "$status" ] && [ "$got" = "$want_px" ]; then
@@ -333,23 +375,53 @@ desk () {
 }
 # t_wimp's window: white work area at 220,300, grey icon at 260,350; the
 # desktop's backdrop where the window was, once it has gone.
-# SpriteExtend's JPEG plotter (tests/rom/jpegplot.bas): pixels of the colour JPEG at (100,100) and the grey one at (400,100) in MODE 28, shipped ROM's
+# SpriteExtend's JPEG plotter (tests/rom/jpegplot.bas): the whole screen with the colour JPEG at (100,100) and the grey one at (400,100) in MODE 28,
+# as the shipped ROM (5.31-49) draws it. "hash SHA256" checks every pixel; "hash ?" prints the value for the ROM it runs on, to put here.
 ROMD=IXFS:\$.$(printf '%s' "${HERE#/}" | tr './' '/.').rom
-desk rom-jpeg-plot 124 screen.png "70 410 4488cc 80 400 6666aa 90 390 aa22aa 105 420 cccc88 200 420 222222 220 410 888888 230 400 bbbbbb" -- -t 40 -w 25 -g 1024x768 -c "Set Test\$Dir $ROMD
+desk rom-jpeg-plot 124 screen.png "hash a25de127764fda962f58e0e5fe6b577616184d0811267e06c245434221135a6e" -- -t 40 -w 25 -g 1024x768 -c "Set Test\$Dir $ROMD
 BASIC -quit $ROMD.jpegplot/bas"
 # ColourPicker (tests/rom/colourpicker.bas): ColourPicker_OpenDialogue draws its dialogue; pixels of it, as the shipped ROM draws it
-desk rom-colourpicker 0 screen.png "133 411 eeeeaa 139 648 ff7733 361 407 ffffbb 174 599 cc0000 208 641 dd9911 124 561 00cc00 144 531 448800 352 415 cccc88" -- -t 50 -w 30 -c "BASIC -quit $ROMD.colourpicker/bas"
+desk rom-colourpicker 0 screen.png "hash 57e7b0840a7483ec90a5d481ff4ee91d6a2a05566e12fb1f2ec42435c459801b" -- -t 50 -w 30 -c "BASIC -quit $ROMD.colourpicker/bas"
 # Filer_Action (tests/rom/fileraction.bas): copy, move and delete as the Filer asks; the exit status is 0 if the RAM disc is as it should be
 desk rom-filer-action 0 screen.png "" -- -t 100 -w 60 -c "BASIC -quit $ROMD.fileraction/bas"
+# !Alarm and !Chars are BASIC: the ROM modules only hold their files (a ResourceFS table): the catalogue must be the same
+same rom-cat-alarm 0 "$HERE/rom/cat-alarm.txt" -- -c "Cat Resources:\$.Apps.!Alarm"
+same rom-cat-chars 0 "$HERE/rom/cat-chars.txt" -- -c "Cat Resources:\$.Apps.!Chars"
 # the ROM applications (tests/rom/apps.bas starts the one named in Test$App with a file to open): pixels of its window, as the shipped ROM draws it
-desk rom-app-edit 0 screen.png "135 322 bbbbbb 99 319 000000 114 322 cccccc 105 322 dddddd 321 325 333333 243 328 111111 165 73 222222 243 322 bbbb77" -- -t 60 -w 25 -c "Set Test\$App edit
+desk rom-app-edit 0 screen.png "hash 2d31b09c3fbcad45478d186df5dbd8872be0c4ad13e0641d442dd8464c41d98d" -- -t 60 -w 25 -c "Set Test\$App edit
 BASIC -quit $ROMD.apps/bas"
-desk rom-app-draw 0 screen.png "39 442 4488cc 30 364 9999dd 90 286 eeeeee 486 286 bbbbbb 105 286 ffffbb 57 286 cccccc 597 40 aaaaaa 21 397 8888cc" -- -t 60 -w 25 -c "Set Test\$App draw
+desk rom-app-draw 0 screen.png "hash b7886adab11d19779378540256be5fe80ccd9388ed3c82a08f694a3d3c396588" -- -t 60 -w 25 -c "Set Test\$App draw
 BASIC -quit $ROMD.apps/bas"
-desk rom-app-paint 0 screen.png "36 388 333333 30 385 ffffff 69 385 000000 48 385 777777 204 451 eeeeaa 300 454 ffbbff 165 73 222222 177 391 555555" -- -t 60 -w 25 -c "Set Test\$App paint
+desk rom-app-paint 0 screen.png "hash 99422a55d2d0df204cfe5b7ceb3e0995e01b93cc78c1374f063caf62eb526f6e" -- -t 60 -w 25 -c "Set Test\$App paint
 BASIC -quit $ROMD.apps/bas"
-desk rom-app-chars 0 screen.png "147 340 cccccc 120 337 eeeeee 597 337 bbbbbb 315 418 aaeeee 333 343 555555 597 586 ffbbff 165 73 222222 141 379 eeeeaa" -- -t 60 -w 25 -c "Set Test\$App chars
+desk rom-app-chars 0 screen.png "hash fe059c10688332ea64de3f75269f201b5bde8a45baa01e8524d544f3a3b67699" -- -t 60 -w 25 -c "Set Test\$App chars
 BASIC -quit $ROMD.apps/bas"
+# !Help: Toolbox filter veneers need r9 (GCC build; WORKAROUNDS.md section 7)
+desk rom-app-help 0 screen.png "hash 7efd0d8c5fbe17dc44f744851e75950ccf938b076dc55cd99c5d74ce6bc79aab" -- -t 60 -w 25 -c "Set Test\$App help
+BASIC -quit $ROMD.apps/bas"
+# keys NAME "SHA256|?" KEYCODE...: Edit (tests/rom/apps.bas) in the desktop with keys typed into its window through rol-kvm's control FIFO
+# (key CODE 1|0 events); the screen after them must hash to SHA256
+keys () {
+  local name=$1 hash=$2 dir fifo pid k got
+  shift 2
+  if [ ${#want[@]} -gt 0 ] && ! printf '%s\n' "${want[@]}" | grep -qx "$name"; then return; fi
+  dir=$(mktemp -d); fifo=$dir/ctl; mkfifo "$fifo"
+  ROL_KVM_CONTROL=$fifo "$RUN" -t 80 -w 55 -s "$dir/end.png" -c "Set Test\$App edit
+BASIC -quit $ROMD.apps/bas" >"$dir/out" 2>&1 &
+  pid=$!
+  exec 7>"$fifo"
+  sleep 32
+  for k in "$@"; do echo "key $k 1" >&7; sleep 0.3; echo "key $k 0" >&7; sleep 0.5; done
+  sleep 2; echo "shot $dir/keys.png" >&7; sleep 2
+  exec 7>&-
+  wait "$pid"
+  got=$(python3 -I "$HERE/pngpixel.py" "$dir/keys.png" hash 2>&1 | tail -n +2)
+  if [ "$hash" = "?" ]; then echo "HASH  $name $got"
+  elif [ "$got" = "$hash" ]; then echo "PASS  $name"; pass=$((pass + 1))
+  else echo "FAIL  $name: screen hash '$got' (wanted '$hash')"; fail=$((fail + 1)); fi
+  rm -rf "$dir"
+}
+keys rom-app-edit-keys "50cb22fe535851f99ce85c1a7e268d733f210738339200bc61c872c4c6bbf787" 60 102 53 40
 desk desktop-window 0 screen-1.png "220 300 ffffff 260 350 dddddd" -- "$T/t_wimp"
 desk desktop-exit-status 4 screen-1.png "220 300 ffffff" -- "$T/t_wimp" exit 4
 desk desktop-closed 4 screen.png "220 300 666666" -- "$T/t_wimp" exit 4

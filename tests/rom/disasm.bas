@@ -1,11 +1,15 @@
 REM Debugger_Disassemble on 600 instruction words (VFP and ASIMD go to the C disassembler, the rest to the assembler's),
-REM compared with disasm/txt (made by this program with Test$Write set, on RISC OS 5.31-49)
+REM compared with disasm/txt (made by this program with Test$Write set, on RISC OS 5.31-49).
+REM Test$File, Test$Seed and Test$Words (default disasm, 12345, 600) pick another sample and its file
 ON ERROR PRINT "FAIL: ";REPORT$;" at line ";ERL:END
 d$=FNvar("Test$Dir"):IF d$="" THEN PRINT "FAIL: Test$Dir not set":END
 write%=FNvar("Test$Write")<>""
-IF write% THEN g%=OPENOUT(d$+".disasm/txt") ELSE g%=OPENIN(d$+".disasm/txt")
-seed%=12345:bad%=0
-FOR n%=0 TO 599
+f$=FNvar("Test$File"):IF f$="" THEN f$="disasm"
+seed%=VAL(FNvar("Test$Seed")):IF seed%=0 THEN seed%=12345
+w%=VAL(FNvar("Test$Words")):IF w%=0 THEN w%=600
+IF write% THEN g%=OPENOUT(d$+"."+f$+"/txt") ELSE g%=OPENIN(d$+"."+f$+"/txt")
+bad%=0
+FOR n%=0 TO w%-1
  seed%=seed% EOR (seed% << 13)
  seed%=seed% EOR (seed% >>> 17)
  seed%=seed% EOR (seed% << 5)
@@ -24,7 +28,7 @@ FOR n%=0 TO 599
 NEXT
 CLOSE#g%
 IF write% THEN PRINT "written":END
-IF bad% THEN PRINT "FAIL: ";bad%;" of 600 differ":END
+IF bad% THEN PRINT "FAIL: ";bad%;" of ";w%;" differ":END
 PRINT "PASS"
 END
 DEF FNstr(p%):LOCAL s$:WHILE ?p%:s$+=CHR$?p%:p%+=1:ENDWHILE:=s$

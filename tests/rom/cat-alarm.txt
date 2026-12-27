@@ -1,0 +1,5 @@
+Dir. Resources:$.Apps.!Alarm Option 02 (Run) 
+CSD  Resources:"Unset"
+Lib. Resources:"Unset"
+URD  Resources:"Unset"
+!Boot        WR/     !Help        WR/     !Run         WR/    

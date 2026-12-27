@@ -1,0 +1,7 @@
+==> Help on keyword Debugger
+Module is: Debugger     2.08 (19 Jun 2021)
+
+Commands provided:
+BreakClr        BreakList       BreakSet        Continue        Debug
+InitStore       Memory  MemoryA MemoryI ShowRegs        ShowFPRegs
+ShowVFPRegs     Where
