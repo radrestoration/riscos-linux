@@ -340,19 +340,22 @@ static const struct { const char *card, *name, *value; } mixer_defaults[] = {
   /* Intel HDA (PCs, and QEMU's intel-hda with hda-duplex): the codecs start
      with the outputs switched off and at nothing, and there is no alsactl
      here to restore a state. The switches that exist on a card are set (a
-     laptop has Speaker and Headphone, a desktop Front and Line Out), the
-     volumes to about three quarters. */
+     laptop has Speaker and Headphone, a desktop Front and Line Out), and the
+     volumes to full ("on": each control's highest), leaving RISC OS's volume
+     to set the level. Master and Speaker or Headphone add up, so anything
+     less on both is very quiet: at 60 of 87 each, a Toshiba laptop's
+     ALC269VB played at -40 dB and nothing was heard. */
   { "hda", "Master Playback Switch", "on" },
   { "hda", "Speaker Playback Switch", "on" },
   { "hda", "Headphone Playback Switch", "on" },
   { "hda", "Front Playback Switch", "on" },
   { "hda", "Line Out Playback Switch", "on" },
   { "hda", "PCM Playback Switch", "on" },
-  { "hda", "Master Playback Volume", "60" },
-  { "hda", "Speaker Playback Volume", "60" },
-  { "hda", "Headphone Playback Volume", "60" },
-  { "hda", "Front Playback Volume", "60" },
-  { "hda", "PCM Playback Volume", "60" },
+  { "hda", "Master Playback Volume", "on" },
+  { "hda", "Speaker Playback Volume", "on" },
+  { "hda", "Headphone Playback Volume", "on" },
+  { "hda", "Front Playback Volume", "on" },
+  { "hda", "PCM Playback Volume", "on" },
 #ifdef ROL_SND_MIXER_TEST	/* for a test under QEMU with its usb-audio */
   { "usb", "Audio Output Volume Control Playback Volume", "50" },
   { "es8316", "Audio Output Volume Control Playback Switch", "off" },
