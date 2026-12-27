@@ -1,0 +1,46 @@
+ui/gtk: show guest cursors with red and blue the right way round
+
+gd_cursor_define() handed QEMUCursor data to GdkPixbuf as R,G,B,A bytes, but
+virtio-gpu (and QXL, see issue 3453) provide ARGB words, so a cyan pointer
+appears yellow. Convert before creating the pixbuf.
+
+Resolves: https://gitlab.com/qemu-project/qemu/-/issues/3453
+---
+--- a/ui/gtk.c	2026-12-27 11:43:42.157588411 -0500
++++ b/ui/gtk.c	2026-12-27 11:43:42.168825706 -0500
+@@ -473,12 +473,26 @@
+     VirtualConsole *vc = container_of(dcl, VirtualConsole, gfx.dcl);
+     GdkPixbuf *pixbuf;
+     GdkCursor *cursor;
++    guchar *rgba;
++    int i;
+ 
+     if (!gtk_widget_get_realized(vc->gfx.drawing_area)) {
+         return;
+     }
+ 
+-    pixbuf = gdk_pixbuf_new_from_data((guchar *)(c->data),
++    /*
++     * Display devices give cursor pixels as 32-bit ARGB words (as the guest
++     * has them); GdkPixbuf wants the bytes R, G, B, A.
++     */
++    rgba = g_new(guchar, c->width * c->height * 4);
++    for (i = 0; i < c->width * c->height; i++) {
++        rgba[i * 4 + 0] = c->data[i] >> 16;
++        rgba[i * 4 + 1] = c->data[i] >> 8;
++        rgba[i * 4 + 2] = c->data[i];
++        rgba[i * 4 + 3] = c->data[i] >> 24;
++    }
++
++    pixbuf = gdk_pixbuf_new_from_data(rgba,
+                                       GDK_COLORSPACE_RGB, true, 8,
+                                       c->width, c->height, c->width * 4,
+                                       NULL, NULL);
+@@ -488,6 +502,7 @@
+     gdk_window_set_cursor(gtk_widget_get_window(vc->gfx.drawing_area), cursor);
+     g_object_unref(pixbuf);
+     g_object_unref(cursor);
++    g_free(rgba);
+ }
+ 
+ static void gd_switch(DisplayChangeListener *dcl,
