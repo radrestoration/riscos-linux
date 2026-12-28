@@ -24,7 +24,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"NativeSupport"
-help:	.asciz	"NativeSupport\t0.53 (14 Dec 2026) RISC OS for Linux, native"
+help:	.asciz	"NativeSupport\t0.57 (27 Dec 2026) RISC OS for Linux, native"
 	.align	2
 commands:
 	.asciz	"NativeSupport"
@@ -35,7 +35,7 @@ commands:
 	.word	cmd_help - module_start
 	.word	0
 cmd_help:
-	.asciz	"*NativeSupport shows what NativeSupport does for RISC OS running natively on Linux: the privileged instructions patched and emulated, and the other calls it handles. *NativeSupport FastSWI On|Off turns the fast SWI entry (riscos-linux kernels) on or off, *NativeSupport FastFPA On|Off the fast FPA entry (FPEmulator's instructions), *NativeSupport SWIStubs On|Off the ROM's busiest SWIs made without a trap. *NativeSupport Reset starts the counts again.\rSyntax: *NativeSupport [FastSWI On|Off|FastFPA On|Off|SWIStubs On|Off|Reset]"
+	.asciz	"*NativeSupport shows what NativeSupport does for RISC OS running natively on Linux: the privileged instructions patched and emulated, and the other calls it handles. *NativeSupport FastSWI On|Off turns the fast SWI entry (riscos-linux kernels) on or off, *NativeSupport FastFPA On|Off the fast FPA entry (FPEmulator's instructions), *NativeSupport SWIStubs On|Off the ROM's busiest SWIs made without a trap. *NativeSupport Reset starts the counts again. *NativeSupport Programs lists the programs started, with the words patched in each, or that it was left unpatched: NativeSupport$LeaveApps names programs (comma-separated: an application directory such as !RPCEmu, a file's leaf name, or the end of its path) whose image is left as it is when they start.\rSyntax: *NativeSupport [FastSWI On|Off|FastFPA On|Off|SWIStubs On|Off|Programs|Reset]"
 	.align	2
 flags:	.word	1				@ 32-bit compatible
 swi_names:
@@ -58,7 +58,8 @@ swi_err:
 	.asciz	"NativeSupport isn't active, or the SWI came from Thumb code"
 	.align	2
 
-@ Service calls (RISC OS 4 style table): Service_DynamicAreaCreate (&90)
+@ Service calls (RISC OS 4 style table): Service_ValidateAddress (&6D: low
+@ dynamic areas, osmemory.c), Service_DynamicAreaCreate (&90)
 @ and _Remove (&91), for fault reports, and Service_ModulePreInit (&B9).
 	.word	service_table - module_start
 service:
@@ -66,12 +67,14 @@ service:
 	teq	r1, #0xB9
 	teqne	r1, #0x90
 	teqne	r1, #0x91
+	teqne	r1, #0x6D
 	movne	pc, lr
 service_handler:
 	b	cm_service
 service_table:
 	.word	0				@ flags
 	.word	service_handler - module_start
+	.word	0x6D
 	.word	0x90
 	.word	0x91
 	.word	0xB9
@@ -236,6 +239,26 @@ ns_swi_vector:
 	bic	r2, r2, #0x20000
 	teq	r2, #0x6e			@ OS_SynchroniseCodeAreas: who asks
 	streq	lr, ns_sync_caller		@ (sync_patch: FileSwitch's are left)
+@ (0.57) OS_FSControl 2 (start application) arms the check for an ELF
+@ program: SOManager's *SOMRun makes it just before it loads the program at
+@ &8000, and nothing synchronises the program's image (sync.c, elf_start).
+@ Then the next SWI from USR mode - the program's own first (UnixLib's
+@ OS_GetEnv), or for a dynamic one ld-riscos's, before any of the
+@ program's code has run - goes to ns_swi_c, which patches the program's
+@ code if &8000 holds one, and disarms it. Unarmed, two instructions more.
+	teq	r2, #0x29
+	bne	10f
+	ldr	r3, [sp]			@ the caller's r0
+	teq	r3, #2
+	moveq	r3, #1
+	streq	r3, ns_elf_pending
+	b	11f				@ (not at the start call itself)
+10:	ldr	r3, ns_elf_pending
+	teq	r3, #0
+	beq	11f
+	tst	r1, #0x0f			@ the caller in USR mode (r1: its CPSR)
+	beq	1f
+11:
 	teq	r2, #0x68
 	teqne	r2, #0x66
 	teqne	r2, #0x58			@ OS_ReadSysInfo (9, 7: the platform name)
@@ -370,6 +393,9 @@ ns_generr:
 	.global	ns_sync_caller
 ns_sync_caller:
 	.word	0
+	.global	ns_elf_pending
+ns_elf_pending:
+	.word	0				@ (0.57) an application started
 ns_old_swi_vector:
 	.word	0
 ns_movs_pc_lr:

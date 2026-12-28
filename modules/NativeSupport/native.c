@@ -69,6 +69,8 @@
    the handlers' restorer.
 
    NativeSupport$Debug set when it starts: what it does, on Linux's stderr.
+   NativeSupport$Leave: modules left unpatched (sync.c); NativeSupport$
+   LeaveApps: programs whose image is left unpatched (progs.c).
    NativeSupport$NoStubs: MRS through SIGILL too (to compare).
    NativeSupport$NoFastSWI: SWIs through seccomp and SIGSYS, not the fast
    entry of riscos-linux's kernels (*NativeSupport FastSWI On|Off too).
@@ -114,6 +116,7 @@ typedef unsigned char uint8_t;
 #define SYS_rt_sigprocmask	175
 #define SYS_mmap2		192
 #define SYS_getdents64		217
+#define SYS_mincore		219
 #define SYS_clock_gettime	263
 #define SYS_fallocate		352
 #define SYS_memfd_create	385
@@ -163,8 +166,10 @@ static struct
   unsigned cp15_barriers, cp15_rewritten, abtdump_sw;
   unsigned da_low, da_high, da_over;
   int tchk_ok;
-  unsigned patched, patched_rom, patched_sync, syncs, full_syncs, flush_sites, stubbed, msr_stubbed, full, probe_faults, emul_aborts, in_full, imb_full, emul_psr, emul_priv, getdents, mem0, mem24,
-    pmp_swis, ioc, aborts, kpmp_ops, reports, sync_jit, aeabi105, mask_freed, mask_blocked;
+  unsigned patched, patched_rom, patched_sync, syncs, full_syncs, flush_sites, stubbed, msr_stubbed, full, probe_faults, emul_aborts, in_full, imb_full, emul_psr, emul_priv, getdents, mem0, mem24, lowda, aplread, sync_emul,
+    pmp_swis, ioc, aborts, kpmp_ops, reports, sync_jit, aeabi105, mask_freed, mask_blocked,
+    selfread,
+    elf_starts;			/* (0.57) ELF programs patched at their start */
 } ns;
 
 
@@ -180,6 +185,8 @@ static struct
 #include "modes.c"
 #include "aeabi.c"
 #include "osmemory.c"
+#include "selfread.c"
+#include "progs.c"
 #include "sync.c"
 #include "faults.c"
 #include "kpmp.c"

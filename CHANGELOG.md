@@ -47,9 +47,378 @@ works only on RISC OS on Linux.
   `gethostbyname` and `getaddrinfo`): UnixLib looks names up itself, as
   before, and doesn't read Linux's `/etc/hosts`.
 
+### The processor's caches passed to RISC OS (28 Dec 2026; riscos-support 1.0.0111-1, for RISC OS 5.31-59)
+
+- **init** (`images/fe/init.c` set_cache_info) reads Linux's
+  `/sys/devices/system/cpu/cpu0/cache/index*` (level, type, size,
+  coherency_line_size) and passes them to RISC OS as `ROL_CACHEINFO`,
+  one item per cache (`1D:32768:64,1I:49152:64,2U:1048576:64`), beside
+  `ROL_RAMSIZE_MB`; the log has a "Processor caches:" line. RISC OS
+  5.31-59 answers OS_PlatformFeatures 33 (cache information) from it;
+  RISC OS runs in its own root without /sys, so it can't read them
+  itself. Before 5.31-59 the call jumped to address 0 (found trying
+  ADFFS); 5.31-59 with an older init gives level 1 as split 32K caches
+  with 64-byte lines. An older ROM ignores the variable. Nothing else in
+  riscos-support changes.
+
+### The NativeSupport plug-in's icons as the Filer's; the owner's Updates icon (27 Dec 2026; riscos-harddisc 1.0.0091-1)
+
+- **NativeApps 1.02** (owner: "why do icons look weird?"): the pane's
+  icons are now the Filer's large icons exactly. The Filer's Templates
+  (RISC OS 5.31's Filer, `directory` icon 2) make them 172 x 108 OS units,
+  text and sprite, centred, not filled, 8 OS units around each (a 188 x
+  124 grid); 1.01's were 232 x 128 on a 240 x 136 grid, so the name sat
+  further below the sprite and the rows and columns further apart. The
+  dialogue is 28 OS units wider so four fit in a row. A program taken out
+  of the list (not yet Set) is no longer shown shaded as one a program
+  added itself. The selected and shaded looks were checked against the
+  Filer and a test window of the same sprites: they are the Wimp's own,
+  the same as in the Filer (a selected sprite is drawn inverted; a sprite
+  with an opaque background, such as the generic `application` sprite or
+  !Squash's, shades to a pale square, as it would anywhere).
+- **Updates icon**: Configure's Updates plug-in (!ROLUpdate) and the
+  Updates launcher (Utilities.!Updates) have the owner's new icon
+  (`harddisc/extras/ROLUpdate-icon`, made by the same sprite tool).
+- Tested in the native test VM (5.31-58, NativeSupport 0.57): the pane
+  beside a Filer window of the same applications (`docs/screenshots/
+  nativesupport-0.57`), !OpenTTD selected and removed, Set with ADJUST,
+  dragged back in, !ROBench dragged in and Cancel with ADJUST, the list
+  after a restart; the Updates icon in Configure and the Filer.
+
+### Configure's NativeSupport plug-in redesigned (27 Dec 2026; riscos-harddisc 1.0.0090-1)
+
+The owner found 1.0.0089-1's window ugly (rows of white text boxes, a
+typed-name field, a "Programs started" panel). NativeApps 1.01 is laid out
+as Configure's own Boot plug-in's "Run at startup" / "Boot at startup"
+windows:
+
+- A Templates file (`!NativeApps.Templates`, made by
+  `harddisc/extras/NativeApps-icon/mktemplates.py`): the dialogue with a
+  sunken frame, Remove selection, Select all, Clear selection, Cancel and
+  Set (the default action, R6) down the right in BootSetup's sizes and
+  spacing, and one line under the frame ("Programs here run more slowly if
+  they use privileged instructions often"); and a pane opened nested in
+  the frame.
+- The pane shows each program as the Filer does (large icons: the
+  application's own sprite if the Filer has seen it, else the generic
+  application or program sprite). SELECT selects one, ADJUST adds to or
+  takes from the selection, a click on nothing clears it. Programs are
+  added by dragging them in from the Filer; the typed name is gone.
+- Names programs added themselves (in NativeSupport$LeaveApps, not in the
+  list) are in the pane shaded, and can't be removed there.
+- Interactive help for every part; Return is Set, Escape closes. The
+  recent programs are left to `*NativeSupport Programs` (named in the
+  window's help and !Help).
+- Tested in the native test VM (5.31-58): three applications dragged in,
+  one selected and one added with ADJUST, Remove selection, Set with
+  ADJUST, one more dragged in and Cancel with ADJUST (back to the saved
+  list), Set, `*Show NativeSupport$LeaveApps` (the program-named !Demo
+  kept), the list and its sprites after a restart; beside Boot's window
+  (`ns56b-side-by-side-boot.png`).
+
+### ELF programs patched as they start: NativeSupport 0.57 (27 Dec 2026; riscos-support 1.0.0110-1)
+
+A program in ELF form, started by `*SOMRun` (SOManager and ld-riscos:
+GCCSDK's "mixed" and static programs, such as QEMU's qemu-i386 and its
+Front, Mesa's gpuprobe, Octave), never had its own image patched: SOMRun
+loads it at &8000 from its module and nothing synchronises it (SOManager
+synchronises only the shared libraries and ld-riscos, in its dynamic area,
+and they were patched). Its MRS and MSR ran as they were, where in Linux's
+user mode an MRS's mode bits are UNKNOWN (a Pi 5 returned a privileged
+mode) and an MSR to change mode does nothing. UnixLib linked into such a
+program (in_usr_mode, `__ul_hold_released`) could then misjudge its mode
+and core 0 could miss UnixLib's big lock with MWC threads (QEMU's crash on
+Chris Gransden's Windows Dev Kit 2023). An AIF program's image has always
+been patched at its start, so the same program built as AIF worked: RISC
+OS on Linux now treats both alike, and programs need no change for it.
+
+- **NativeSupport 0.57** (`sync.c` elf_start, `header.s`):
+  - OS_FSControl 2 (start application), which SOMRun calls just before it
+    loads the program, arms a check on the SWI vector; the next SWI from
+    USR mode goes to NativeSupport, which patches the program's code there
+    if &8000 holds an ARM ELF executable (ET_EXEC), and disarms it. That
+    SWI is, for a static program, its own first one (UnixLib's OS_GetEnv
+    in `__main`, after `_start`'s six instructions, none privileged); for
+    a dynamic one ld-riscos's first, in SOManager's area, before any of
+    the program's own code has run (SOMRun loads the program before
+    ld-riscos; GCCSDK executables have no text relocations). A program
+    whose UnixLib is a shared library is covered the same way, and one
+    with the SharedCLibrary's stubs (neither tried). Not a SWI from elsewhere in
+    application space (the check stays armed, for at most 64 of them);
+    one with no ELF program at &8000 disarms it (an AIF started that
+    way). Unarmed, two more instructions per SWI.
+  - What is patched: each loadable segment with execute permission (PF_X),
+    from its address to the end of its file contents, not the ELF and
+    program headers nor the dynamic linker's tables before the code
+    (0.51's ELF-table skip): what `tools/nsscan` counts in the file's code
+    (qemu-i386 53, Front 51, gpuprobe 42, the static test 45 as its AIF
+    form). The data segment isn't scanned (an AIF's whole image is).
+  - Known as AIF programs are (0.56): by OS_GetEnv's first word, which
+    SOMRun sets to the ELF file as it was run. They appear in
+    `*NativeSupport Programs` with "(ELF)" after the name, are logged as
+    `ns-prog` lines, and `NativeSupport$LeaveApps` can name one (its image
+    is then left; its shared libraries are shared with other programs and
+    are still patched). A later synchronisation of part of the program's
+    own image is recognised as an AIF's is (the end of its last code
+    segment; SOMRun's current active object can be anywhere in it).
+  - A program, ELF or not, that synchronises an ELF image at &8000 itself
+    is patched the same way. A Wimp task paged back in is not patched
+    again (one start: the entry's start time).
+  - `*NativeSupport`: "ELF programs patched at their start (*SOMRun)".
+- **Tested** in the native test VM (qemu-system-aarch64 Cortex-A72, ROL
+  natively, RISC OS 5.31-58, riscos-harddisc 1.0.0090-1, MesaLibs
+  20.3.5-37):
+  - The test programs that read back their own `mrs` word: static and
+    dynamic main images now read the UDF form (0.56: E10F0000), the
+    library still patched, the AIF unchanged; `Run` of the ELF
+    (Alias$@RunType_E1F) as `SOMRun`; with the static one named in
+    `NativeSupport$LeaveApps` it reads E10F0000 and is logged left, the
+    dynamic one started next is patched; run again unnamed, patched
+    again; `telf.dyn` named: its image left, its library patched.
+  - pthread_yield's MRS (UnixLib 5.0.3.19 `pthread/_yield.s` saves an
+    `MRS CPSR` as the thread's PSR; UnixLib 5.0.3.20-rc1 no longer does):
+    patched in the static, dynamic and AIF test programs (the word at
+    pthread_yield+&40, and a copy of the pattern in the test's own code),
+    left with the program in `NativeSupport$LeaveApps`. scan.c patches
+    every unconditional MRS but `_swix`'s flags-only one (0.4x: only NZCV
+    kept, right in any mode), so AIF programs with 5.0.3.19's
+    pthread_yield (OpenTTD, RiSH: nsscan) had it patched already.
+  - AIF programs as 0.56: 115 words in new code (RPCEmu 38, RiSH 40,
+    NetSurf 36, BASIC's assembler 1, Squash 0).
+  - QEMU 10.2 beta3-test3: `qemu-i386 --version` and its Choices window
+    (Front, static) start, 53 and 51 words; a PC with no discs and
+    `QEMU$MWC 1` runs SeaBIOS to "No bootable device". That it didn't
+    crash in a VM, where an A72 returns USR from MRS anyway, proves
+    little: the change is that its UnixLib's MRS is now NativeSupport's.
+    Mesa's gpuprobe (42 words) and Octave 11.3 (51 words; its console
+    and Study windows) start.
+  - **The cost:** patched MRS in application space is a UDF, so each one
+    run is a signal (as in AIF programs; modules get a branch to a stub).
+    The busiest are UnixLib 5.0.3.19's big-lock mode test
+    (`__ul_bkl_disable_slow`): about 230 a second in QEMU at the SeaBIOS
+    prompt, about 4,000 a second in Octave sitting at its prompt (two
+    sites); before 0.57 they ran raw, unpatched and wrong where the
+    processor's mode bits aren't USR. Nothing else changed in the trap
+    counts. UnixLib 5.0.3.20 reads the mode through the HAL instead, so
+    rebuilt programs have neither the MRS nor the signals.
+  - Not tried on a Pi or the Dev Kit.
+
+### Programs left unpatched: NativeSupport 0.56, NativeSupport$LeaveApps and a Configure plug-in (27 Dec 2026; riscos-support 1.0.0109-1, riscos-harddisc 1.0.0089-1)
+
+RPCEmu 2.0.0.98's emulated machine stopped at "Starting DHCP" on RISC OS
+on Linux running natively (Chris Gransden, Windows Dev Kit 2023): RPCEmu
+carries its guest modules as bytes in its !RunImage, and NativeSupport's
+patching of the program's image at its start changed three words of the
+guest's EtherRPCEm (MRS/MSR to UDF), so the guest's podule interrupt was
+never acknowledged. The patching can't tell code from data; modules could
+already be left alone (NativeSupport$Leave, 0.45), programs couldn't.
+
+- **NativeSupport 0.56** (`modules/NativeSupport/progs.c`, new; `sync.c`):
+  - `NativeSupport$LeaveApps`: comma-separated programs whose image is
+    left unpatched when they start. Their privileged instructions still
+    work, through the processor's traps (slower). Unset (or naming
+    nothing that matches), nothing changes: the same words are patched.
+  - A program is known by the command that started it. FileSwitch copies
+    the command to the environment string (StartUpTheApplication) before
+    it loads the file and synchronises it, so at the synchronisation of
+    the image at &8000 OS_GetEnv's first word is the file as it was run
+    (`<Obey$Dir>.!RunImage` from an Obey file: expanded with OS_GSTrans).
+    *Run, the Filer, Wimp_StartTask and UnixLib's child programs all get
+    there. A name matches, without regard to case and with or without
+    a leading `!`: the nearest application directory around the file
+    (`!RPCEmu` or `RPCEmu` for `...!RPCEmu.!RunImage`), the file's leaf
+    name, the directory holding it, or, for a name with `.` or `:`, the
+    end of the file name from a `.` or `:`. Empty names and spaces are
+    ignored, so `Set NativeSupport$LeaveApps <NativeSupport$LeaveApps>,!X`
+    works with the variable unset.
+  - Left with it: the start's synchronisations (FileSwitch makes two, one
+    each side of Service_UKCompression: one start, by OS_GetEnv's start
+    time), a squeezed program's late patching once unsqueezed, and the
+    program's later synchronisations of parts of its own image (found by
+    the same command).
+  - `*NativeSupport Programs` (and the end of `*NativeSupport`): the last
+    16 programs started, the words patched in each start or "left
+    unpatched", how many times started, the command; "Programs left
+    unpatched (NativeSupport$LeaveApps)". With NativeSupport$Debug
+    (HardDisc4.NativeDebug) each start is logged as `ns-prog patched
+    <words> <name> <file>`; a program left is always logged (`ns-prog
+    left (NativeSupport$LeaveApps) <name> <file>`).
+- **NativeBoot** (riscos-support's `/opt/riscos/NativeBoot`, now in the
+  tree as `modules/NativeSupport/NativeBoot,feb`) runs
+  `HardDisc4.!Boot.Choices.NativeSupport.LeaveApps` if it's there, before
+  NativeSupport is loaded and before !Boot, so the list is in force from
+  the first program.
+- **NativeSupport** in Configure (`harddisc/extras/!NativeApps`,
+  riscos-harddisc): a plug-in in BASIC, as Linux network. A list of the
+  programs left (up to 10); Add (an application or program dragged in, a
+  `!RunImage` adding its application, or a name typed); Remove; a note
+  that they run more slowly if they use privileged instructions often;
+  the last programs started from `*NativeSupport Programs` (refreshed
+  every 3 seconds). Set saves `<Choices$Write>.NativeSupport.LeaveApps`
+  (an Obey file setting the variable) and sets the variable at once,
+  keeping names programs added themselves (shown on its note line);
+  Adjust keeps the window open, Adjust on Cancel puts back the list as
+  saved. Its icon is the owner's artwork (`harddisc/extras/NativeApps-icon`,
+  made into sprites by Strada's mksprites.py, 32bpp with alpha masks).
+- **Tested** in the native test VM (qemu-system-aarch64 Cortex-A72, ROL
+  natively, RISC OS 5.31-58, released RPCEmu 2.0.0.98 !RunImage):
+  - Variable unset: the patch counts are 0.55's (115 words in new code:
+    RPCEmu 38, RiSH 40, NetSurf 36 (squeezed), BASIC's assembler 1,
+    Squash 0), and the guest still hangs at DHCP.
+  - `!RPCEmu` in the list (Choices file, read by NativeBoot): RPCEmu left
+    unpatched (`ns-prog left`), the guest gets its lease (100.103.82.236),
+    pings the gateway 3/3; taken out again in the plug-in and restarted:
+    `ns-prog patched 38 !RPCEmu` and the hang is back.
+  - The plug-in from Configure: added by typing and by dragging !RPCEmu,
+    removed, Set (Select and Adjust), Cancel (Adjust), emptied; the list
+    and the variable after a restart; a program's own
+    `If "<X$NSLeft>"="" Then Set NativeSupport$LeaveApps <NativeSupport$LeaveApps>,!X`
+    run twice adds it once, and Set keeps it.
+  - `make nsscan-check` doesn't build (tools/nsscan.c lacks
+    SETCPSR_*_UNSTACK and ns.psr_ok since 0.4x), with or without this
+    change. Not tried on a Pi or the Dev Kit.
+
+### Aemulor runs: NativeSupport 0.55, MemMapEntries 0.06, RISC OS 5.31-58 (27 Dec 2026; riscos-support 1.0.0108-1, riscos-harddisc 1.0.0088-1, riscos-rom 5.31-58)
+
+Aemulor Pro 2.55 (Cortex-A72 build) starts on ROL and runs TechWriter
+7.11 under QEMU. Aemulor itself is unchanged. With 0.54 (below) its
+module started; these are what it needed next (traced with a debug
+module on the SWI vector, not kept).
+
+- **NativeSupport 0.55**
+  - OS_Memory 0 for an address with nothing mapped (mincore fails) gives
+    error &FC "Bad address", as the kernel's MemoryConvert does natively.
+    Aemulor asks about address 0 and took the page number it got as
+    something to unmap.
+  - 26-bit code is left unpatched: an AIF image whose header's address
+    mode isn't 32, and whatever Aemulor synchronises itself (the 26-bit
+    modules in its RMA). Patched, their MRS/MSR went to veneers that push
+    on the current stack, and a 26-bit task in SYS mode has sp = 0: the
+    veneer aborted, Aemulor's abort handler aborted again, and the ABT
+    stack ran out (the desktop hung at TechWriter's first start). Left,
+    they trap and are emulated from the signal, on Linux's stack.
+    `NativeSupport$Patch26` set brings back the old way. *NativeSupport:
+    "26-bit code synchronised, left for Aemulor (traps)".
+  - For RISC OS before 5.31-58 only (a rolled-back or not yet updated
+    ROM; OS_Byte 0's version string decides, once): ranges wholly inside
+    a dynamic area below 512MB are valid (Service_ValidateAddress, and
+    OS_Memory 24 answered &FF). 5.31-58's kernel checks them itself with
+    their real access, so it is left to it there.
+  - OS_DynamicArea 26 with r1 = 0 is answered here (the limit from
+    OS_ReadDynamicArea -1). Up to 5.31-57 the kernel set the limit to 0
+    on that "read"; 5.31-58 gives the same answer, so this stays for older
+    ROMs and changes nothing with the new one.
+- **MemMapEntries 0.06**: OS_SetMemMapEntries changing only a page's
+  protection level (address unchanged) is allowed anywhere (Aemulor sets
+  level 1 on 20 pages of its stacks); application space, which the module
+  won't move pages of, ends at its current maximum (OS_ReadDynamicArea -1,
+  not OS_DynamicArea 26, 0) instead of always at &20000000: Aemulor
+  lowers it to 28MB and has its own dynamic areas above.
+- **RISC OS 5.31-58** (`riscos-5.31-source`): OS_DynamicArea 26 with 0
+  reads the limit without changing it, refuses a limit below what
+  application space holds or above 512MB, as natively; OS_Memory 24 and
+  OS_ValidateAddress check ranges in address order, so dynamic areas
+  below the kernel's workspace and zero page are valid. See its CHANGELOG.
+- **Tested** under QEMU (Cortex-A72, 4 cores): Aemulor's module loads
+  (`*Modules26`: ABCLibrary, SharedCLibrary, IRQUtils, BASIC), its desktop
+  part, TechWriter on the icon bar, a document opened and typed into
+  (lower and upper case); with 5.31-58 and with 5.31-46. Two limits:
+  started immediately after `RMLoad` (before Aemulor's set-up callbacks
+  have finished), TechWriter hangs the desktop in Aemulor's abort handler
+  (also with the earlier test build); and once in three runs TechWriter
+  stopped with an abort while typing (seen with the test build on
+  5.31-46 too). `AemuExecute BASIC` still aborts. Without Aemulor:
+  desktop, Edit, Paint, Draw, BASIC, Wimp slots up to 60MB, `memmap.bas`
+  ("memmap ok"), LanManFS 3 copies byte-identical; `make check` 59
+  passed as before (`system` fails with this tree's modules and with
+  0.53 alike; three XPASS from the newer UnixLib). Photodesk not re-run:
+  no copy of it is on the test machines here. Not yet on a Pi.
+
+### NativeSupport 0.54: a start-up that reads its own code (26 Dec 2026; not released on its own: in riscos-support 1.0.0108-1 with 0.55)
+
+Aemulor Pro 2.55 (the Cortex-A72 build) stopped in its module's start-up
+with "Undefined instruction", at an STRHS in the loop that clears its RMA.
+Its start-up decrypts the module in place and uses its own code as part
+of the key: each word decrypted at offset A is XORed with the word at
+A + &C9C, already decrypted or, near the top, the start-up code itself.
+NativeSupport's Service_ModulePreInit patching had changed 7 words of that
+code (3 MRS and 4 MSR CPSR_c, made branches to stubs), so every word on a
+chain &C9C apart below each came out XORed with (original ^ patched): 905
+wrong words. Its own check compares words the same distance apart, so a
+changed word cancels out and it can't see it. (Proven by emulating the
+start-up in unicorn with NativeSupport's exact stubs: the two wrong words
+seen came out exactly, with the other 903.)
+
+- **selfread.c** (new; included in native.c): at PreInit, for a start-up
+  known by its title, init offset and the FNV-1a hash of its unpatched
+  words (one entry: Aemulor 2.55 A72), only the start-up is patched (the
+  still-encrypted body would decrypt wrongly) and each changed word is
+  recorded. At the start-up's own OS_SynchroniseCodeAreas (after it has
+  moved itself; not the kernel's sync of the still-encrypted module), each
+  chain is XORed back, then the body is patched as any module's. Nothing
+  of Aemulor's is in the module: a title, a hash and four constants.
+- `*NativeSupport`: "Start-ups that read their own code, put right
+  (Aemulor)". Other modules are unaffected (the counter stays 0).
+- Tested: the real selfread.c built for ARM and run under qemu-arm on the
+  start-up (`fault-selfread`, 7 sites, 904+1 words put right, 0 words
+  different from an unpatched run, with and without
+  `NativeSupport$NoStubs`); under QEMU with 0.55's further changes,
+  Aemulor's module starts (see 0.55).
+
+### The screen at start-up, and real screens on PCs (23 Dec 2026; riscos-support 1.0.0107-1; RISCOSonLinux issue 5, from Rad Restoration)
+
+- **A window resized while RISC OS starts is followed.** rol-fb began
+  listening for Linux's display hotplug events at its first check, two
+  seconds after RISC OS started, so a window resized before then went
+  unnoticed and the desktop came up at the old size, scaled into the
+  bigger window. It now listens from the start, and its first check asks
+  the displays afresh. Tested in a resizable QEMU (GTK) window, resized
+  before Linux started, as rol-fb wrote the start-up mode, and during
+  RISC OS's start-up modes: the desktop came up at the window's size each
+  time (before: at 640 x 480, scaled).
+- **No more jumps at start-up.** In a window, the display was set to each
+  of RISC OS's start-up modes in turn (640 x 256, then 640 x 480, then the
+  desktop's), so the window jumped. Until the desktop starts (SocketKVM's
+  Resize task says so), those modes are now scaled into the window, and
+  the window follows RISC OS's modes from then on (after 60 seconds
+  without a desktop, it follows anyway).
+- **A PC's or Pinebook's own screen is a real monitor.** Only a Pi or the
+  Dev Kit was; anything else was taken for a virtual machine's window,
+  given made-up timings for each RISC OS mode, and Configure had no list
+  of the screen's own modes. Now a virtual GPU (virtio, Bochs, QXL, VMware,
+  Cirrus, VirtualBox, Hyper-V) means a window and anything else a real
+  screen: its own modes are listed, others are scaled to fit.
+  `/riscos/real-monitor` saying `on` or `off` overrides the choice.
+- **The screen's own resolution is marked "(Default)"** in Display
+  Manager's and Configure's lists, so it can be found again after choosing
+  another (Rad Restoration's suggestion).
+
+### Memory over 4GB (23 Dec 2026; riscos-rom 5.31-48, riscos-support 1.0.0106-1)
+
+- **RISC OS shows and uses all of the memory Linux has free for it**, not
+  at most 4095MB: on an 8GB Pi, most of the 8GB. init (`set_ram_size`) passes
+  up to 64GB as `ROL_RAMSIZE_MB`, and RISC OS 5.31-48 takes it (an older
+  ROM stops at 4095MB itself, so the two can be updated in either order).
+  RISC OS counts memory in pages, so `*Fx 0` and the Task Manager show it
+  all; calls that answer in bytes stop at 2GB, as on an 8GB Pi with RISC OS
+  Open's ROM. It can all be used, because each Wimp task's memory and each
+  memory pool is its own Linux memory file, mapped in only while in use;
+  one program still has RISC OS's 4GB of addresses.
+- RISC OS 5.31-48 also gives a removed memory pool's pages back to the free
+  pool (they were lost from the Task Manager's Free for good, though Linux
+  had the memory back), lets one pool reach just under 4GB (2GB before),
+  and keeps a dynamic area asked for with a maximum near 4GB from being
+  made with no address space. See the ROM's CHANGELOG
+  (`riscos-5.31-source`).
+- riscos-support 1.0.0106-1 is also the first package with pull request
+  #1's init and rol-snd changes (the console from the command line, the DMI
+  model, `/riscos/ramsize`, waiting for rol-snd's lists, the HDA mixer).
+- Tested under QEMU: 5586MB on a 6GB machine, 4608MB written across three
+  pools held at once, Free back afterwards; a 3GB machine as before.
+
 ### x86-64 groundwork, from pull request #1; 21 Dec 2026)
 
-Peter's work towards an x86-64 (PC and VM) image, merged:
+radrestoration's work towards an x86-64 (PC and VM) image, merged:
 
 - **Building for x86-64:** `make fe ARCH=x86_64` builds the Linux-side
   programs with the host's gcc (`make fe` alone: arm64, as before);

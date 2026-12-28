@@ -515,6 +515,17 @@ aeabi105_fix (unsigned base, unsigned len)
 void
 mod_service (regs *r)
 {
+  /* Service_ValidateAddress: r2..r3 in a dynamic area below 512MB, which
+     the kernel's check misses (low_da_covers, osmemory.c) */
+  if (r->r[1] == 0x6D)
+    {
+      if (low_da_covers (r->r[2], r->r[3]))
+	{
+	  r->r[1] = 0;
+	  ns.lowda++;
+	}
+      return;
+    }
   /* Service_ModulePreInit: r0 = the module, r2 its length (also for a
      ROM module started again, *RMReInit: the ROM's were done at the
      start) */
@@ -558,9 +569,13 @@ mod_service (regs *r)
       && !(leave_module (r->r[0], r->r[2] - 4) && ++modules_left))
     {
       unsigned v0 = veneer_psr;
+      /* (0.54) a start-up that reads its own code: only that code is
+	 patched now, its changes kept to be undone (selfread.c) */
+      unsigned from = r->r[0] + selfread_arm (r->r[0], r->r[2] - 4);
       if (module_32bit (r->r[0], r->r[2] - 4))
-	cond_nop_range (r->r[0], r->r[0] + r->r[2] - 4);
-      ns.patched += patch_range (r->r[0], r->r[0] + r->r[2] - 4);
+	cond_nop_range (from, r->r[0] + r->r[2] - 4);
+      ns.patched += patch_range (from, r->r[0] + r->r[2] - 4);
+      selfread_record ();
       /* (0.44) what was changed here reaches the instruction cache: the
 	 kernel's own synchronisation of the module came before this
 	 service call (a module made from memory may have had none) */
@@ -761,6 +776,17 @@ mod_command (int index, const char *tail, int argc)
 	  newline ();
 	  return NULL;
 	}
+      /* (0.56) *NativeSupport Programs: the programs started, patched or
+	 left (Configure's NativeSupport plug-in reads these lines) */
+      w = "programs";
+      i = 0;
+      while (w[i] && (tail[i] | 0x20) == w[i])
+	i++;
+      if (!w[i] && (unsigned char) tail[i] <= ' ')
+	{
+	  progs_out ();
+	  return NULL;
+	}
     }
   /* *NativeSupport FastSWI On|Off, *NativeSupport FastFPA On|Off */
   if (argc)
@@ -895,6 +921,9 @@ mod_command (int index, const char *tail, int argc)
   line_out ("Directory reads: ", ns.getdents);
   line_out ("OS_Memory 0 calls: ", ns.mem0);
   line_out ("Access checks answered for PMP areas (OS_Memory 24, OS_ValidateAddress): ", ns.mem24);
+  line_out ("Dynamic areas below 512MB found valid (OS_Memory 24, Service_ValidateAddress): ", ns.lowda);
+  line_out ("Application space limit reads answered (OS_DynamicArea 26, 0): ", ns.aplread);
+  line_out ("26-bit code synchronised, left for Aemulor (traps): ", ns.sync_emul);
   line_out ("PMP (lite) SWIs: ", ns.pmp_swis);
   line_out ("PMP operations: ", ns.kpmp_ops);
   line_out ("Reporter SWIs ignored: ", ns.reports);
@@ -903,6 +932,7 @@ mod_command (int index, const char *tail, int argc)
   line_out ("Synchronisations in application space a program asked for, outside its image (its data), left: ", ns.sync_app_prog);
   line_out ("Synchronisations in application space of code written there (BASIC, the C library), patched: ", ns.sync_app_code);
   line_out ("Synchronisations of a part of the program, patched: ", ns.sync_own);
+  line_out ("ELF programs patched at their start (*SOMRun): ", ns.elf_starts);
   line_out ("Patched instructions copied as data, put back as written to a file: ", ns.unpatched_words);
   line_out ("Writes to files that had them: ", ns.unpatched_writes);
   line_out ("Writes left as they were (no memory for the copy): ", fix_nomem);
@@ -913,7 +943,7 @@ mod_command (int index, const char *tail, int argc)
       for (unsigned i = 0; i < nsyncwho; i++)
 	{
 	  struct syncwho *w = &syncwho[i];
-	  write0 (w->what == 'f' ? "  left (FileSwitch) " : w->what == 'd' ? "  left (data)       " : w->what == 'o' ? "  own               " : w->what == 's' ? "  program start     " : "  patched           ");
+	  write0 (w->what == 'f' ? "  left (FileSwitch) " : w->what == 'd' ? "  left (data)       " : w->what == 'o' ? "  own               " : w->what == 's' ? "  program start     " : w->what == 'e' ? "  left (26-bit)     " : "  patched           ");
 	  write_dec (w->n);
 	  write0 (" x, from &");
 	  write_hex8 (w->caller);
@@ -958,6 +988,8 @@ mod_command (int index, const char *tail, int argc)
   line_out ("Sites used again (the same instruction at the same address): ", sites_reused);
   line_out ("Instructions that couldn't be done, shown to RISC OS as themselves: ", sites_suspended);
   line_out ("Modules left unpatched (NativeSupport$Leave): ", modules_left);
+  progs_out ();
+  line_out ("Start-ups that read their own code, put right (Aemulor): ", ns.selfread);
   line_out ("Sites or stubs not made (tables full): ", ns.full);
   line_out ("Trapped instructions whose condition failed (skipped): ", ns.cond_skipped);
   line_out ("Never-run privileged instructions (TEQ pc, pc; LDMNE ^) made NOPs: ", ns.cond_nopped);

@@ -32,7 +32,17 @@ sq_check (void)
       || ro + rw < 0x20u || ro + rw > 0x20000000u - 0x8000u)
     return;
   dbg ("fault-sq-late", 0x8000u, 0x8000u + ro + rw, 0);
-  ns.patched_sync += patch_range (0x8000u, 0x8000u + ro + rw);
+  /* (0.56) its start, really (the first synchronisation was skipped):
+     which program, and left if NativeSupport$LeaveApps names it */
+  struct prog *p = prog_start ();
+  if (p && p->left)
+    {
+      prog_done (p, 0);
+      return;
+    }
+  unsigned n = patch_range (0x8000u, 0x8000u + ro + rw);
+  ns.patched_sync += n;
+  prog_done (p, n);
 }
 
 static int in_pmp_area (unsigned lo, unsigned hi);
@@ -51,6 +61,80 @@ aif_end (void)
       || rw > 0x20000000u - 0x8000u - ro)
     return 0;
   return 0x8000u + ro + rw;
+}
+
+/* (0.57) An ELF program at &8000: an ARM executable (ET_EXEC, 32-bit,
+   little-endian) as SOManager's *SOMRun loads it, static or dynamic. Its
+   loadable segments with execute permission (PF_X), each from its address
+   to the end of its file contents (what is code; the rest is zeros), all
+   within [&8000, limit): 0 if &8000 isn't such a program. */
+#define ELF_SEGS 8
+struct elfimg
+{
+  unsigned n, lo[ELF_SEGS], hi[ELF_SEGS];
+  unsigned end;			/* the end of the last of them */
+  unsigned hdr;			/* the end of the ELF and program headers */
+  unsigned interp;		/* PT_INTERP: dynamic (ld-riscos runs first) */
+};
+
+static int
+elf_exec (struct elfimg *e, unsigned limit)
+{
+  const volatile unsigned *w = (const volatile unsigned *) 0x8000u;
+  if (limit < 0x9000u || w[0] != 0x464c457fu		/* \x7FELF */
+      || (w[1] & 0xffffu) != 0x0101u			/* 32-bit, LSB */
+      || (w[4] & 0xffffu) != 2 || (w[4] >> 16) != 40)	/* EXEC, EM_ARM */
+    return 0;
+  unsigned phoff = w[7], phent = w[10] >> 16, phnum = w[11] & 0xffffu;
+  if (phent < 32 || phnum == 0 || phnum > 64 || phoff < 52 || phoff > 0x1000u
+      || phnum * phent > 0x1000u - phoff)
+    return 0;
+  e->n = e->end = e->interp = 0;
+  e->hdr = 0x8000u + phoff + phnum * phent;
+  for (unsigned i = 0; i < phnum; i++)
+    {
+      const volatile unsigned *ph = (const volatile unsigned *) (0x8000u + phoff + i * phent);
+      if (ph[0] == 3)					/* PT_INTERP */
+	e->interp = 1;
+      if (ph[0] != 1 || !(ph[6] & 1) || !ph[4])	/* PT_LOAD, PF_X */
+	continue;
+      unsigned lo = ph[2], hi = ph[2] + ph[4];
+      if (lo < 0x8000u || hi <= lo || hi > limit || e->n == ELF_SEGS)
+	return 0;
+      e->lo[e->n] = lo, e->hi[e->n] = hi, e->n++;
+      if (hi > e->end)
+	e->end = hi;
+    }
+  return e->n != 0;
+}
+
+/* The end of the program at &8000: an AIF's, else (0.57) an ELF's code */
+static unsigned
+image_end (void)
+{
+  unsigned end = aif_end ();
+  struct elfimg e;
+  if (!end && elf_exec (&e, 0x20000000u))
+    end = e.end;
+  return end;
+}
+
+/* An ELF program's code patched, as an AIF's image is: each code segment,
+   not the ELF and program headers, nor (dynamic programs: scan.c,
+   elf_code_from) the dynamic linker's tables before the code */
+static unsigned
+elf_patch (const struct elfimg *e)
+{
+  unsigned n = 0;
+  for (unsigned k = 0; k < e->n; k++)
+    {
+      unsigned lo = elf_code_from (e->lo[k], e->hi[k]), hi = e->hi[k];
+      if (lo < e->hdr && e->hdr < hi)
+	lo = (e->hdr + 3) & ~3u;
+      n += patch_range (lo, hi);
+      lsys3 (0xf0002, e->lo[k], hi, 0);		/* cacheflush */
+    }
+  return n;
 }
 
 /* SWIs without a trap (0.34; ns_swis_tmpl in header.s): the stub area, 16
@@ -242,19 +326,50 @@ cao (void)
   return r.r[1];
 }
 
+/* (0.55) Whether a return address is in Aemulor (the 26-bit emulator's
+   module), looked up each time (it can be reloaded) */
+static int
+patch26 (void)
+{
+  unsigned vcpu = get_tls ();
+  unsigned saved = *(volatile unsigned *) (vcpu + 24);
+  regs v = {{ (unsigned) "NativeSupport$Patch26", 0, -1, 0, 0 }};
+  swix_regs (OS_ReadVarVal, &v);
+  *(volatile unsigned *) (vcpu + 24) = saved;
+  return v.r[2] != 0;			/* (set: patched as before 0.55) */
+}
+
+static int
+by_emulator (unsigned a)
+{
+  if (a < 0x20000000u || patch26 ())
+    return 0;
+  unsigned vcpu = get_tls ();
+  unsigned saved = *(volatile unsigned *) (vcpu + 24);
+  regs m = {{ 18, (unsigned) "Aemulor" }};
+  int have = !swix_regs (0x1E, &m);		/* OS_Module 18 */
+  *(volatile unsigned *) (vcpu + 24) = saved;
+  return have && m.r[3] && a - m.r[3] < *(volatile unsigned *) (m.r[3] - 4);
+}
+
 static void
 sync_patch (unsigned lo, unsigned hi)
 {
   /* a range synchronised is code: in application space, the RMA or a
      dynamic area (SOManager's shared libraries are) */
   syncwho_cur = -1;
+  struct prog *own_prog = NULL;	/* (0.56) whose image this part is */
   if (hi <= lo)
+    return;
+  /* (0.54) a start-up that reads its own code (selfread.c): left while
+     it's still encrypted, put right when it has decrypted itself */
+  if (selfread_sync (lo, hi))
     return;
   /* Up to 64 MB, but in application space a program's image, which can
      be bigger (the web browser's is 105 MB, 64.4 MB of it code): left
      unpatched, its UnixLib's MSR CPSR_c back to USR mode did nothing,
      and its callback handler went on in SVC mode until a SWI looped */
-  if (hi - lo > 0x4000000u && !(hi <= 0x20000000u && lo <= 0x8000u && aif_end ()))
+  if (hi - lo > 0x4000000u && !(hi <= 0x20000000u && lo <= 0x8000u && image_end ()))
     {
       static int nlog;
       ns.sync_too_big++;
@@ -283,6 +398,30 @@ sync_patch (unsigned lo, unsigned hi)
      Linux had 123 of them in 15 modules, and under QEMU it stopped at
      once. Code in a buffer that is run after all still works, through
      the traps. */
+  /* (0.55) 26-bit code, run by Aemulor's emulation, not by the
+     processor in 32-bit modes: a 26-bit program's image (its AIF header's
+     address mode not 32), and anything Aemulor synchronises itself (the
+     26-bit modules it loads into its RMA, at 33-48MB). Patched, their
+     MRS/MSR became branches to this module's veneers, which push on the
+     stack of the mode they're in: with a 26-bit task's sp (0 in SYS mode)
+     that aborted, Aemulor's abort handler aborted again and the ABT stack
+     ran out ("Yes" to running TechWriter 7.11 under Aemulor). Left, such
+     an instruction traps and is done from the signal, on Linux's stack. */
+  if (lo <= 0x8000u && hi > 0x8034u && aif_end ()
+      && (*(volatile unsigned *) 0x8030u & 0xff) != 32 && !patch26 ())
+    {
+      ns.sync_emul++;
+      syncwho_note ('e', swis_ret (ns_sync_caller), 0x8000u, lo, hi);
+      ns_sync_caller = 0;
+      return;
+    }
+  if (by_emulator (swis_ret (ns_sync_caller)))
+    {
+      ns.sync_emul++;
+      syncwho_note ('e', swis_ret (ns_sync_caller), cao (), lo, hi);
+      ns_sync_caller = 0;
+      return;
+    }
   if (hi <= 0x20000000u && !(lo <= 0x8000u && hi > 0x8014u))
     {
       /* Elsewhere in application space: what a program or BASIC wrote
@@ -295,13 +434,24 @@ sync_patch (unsigned lo, unsigned hi)
 	 for memory outside its image: both may be data written out again
 	 (the DDE's ROM build, whose tools ask themselves). A part of the
 	 program's own image is always patched. */
-      unsigned caller = swis_ret (ns_sync_caller), end = aif_end ();
+      unsigned caller = swis_ret (ns_sync_caller), end = image_end ();
       ns_sync_caller = 0;		/* (one SWI's: not a later sync's) */
       unsigned c = cao ();
-      if (end && lo >= 0x8000u && hi <= end && c == 0x8000u)
+      /* (0.57) an ELF program's CAO is where SOMRun says (its entry, or
+	 ld-riscos's): anywhere in its image */
+      if (end && lo >= 0x8000u && hi <= end
+	  && (c == 0x8000u || (!aif_end () && c - 0x8000u < end - 0x8000u)))
 	{
 	  ns.sync_own++;
 	  syncwho_note ('o', caller, c, lo, hi);
+	  /* (0.56) left, as its start was (NativeSupport$LeaveApps) */
+	  struct prog *p = prog_current ();
+	  if (p && p->left)
+	    {
+	      p->own++;
+	      return;
+	    }
+	  own_prog = p;
 	}
       else if (in_fileswitch (caller))
 	{
@@ -378,6 +528,30 @@ sync_patch (unsigned lo, unsigned hi)
      space after it (a whole-slot synchronisation would scan its heap) */
   if (hi <= 0x20000000u && lo <= 0x8000u && hi > 0x8014u)
     {
+      /* (0.57) an ELF program synchronised (no SOManager does this yet):
+	 its code segments, as at its first SWI (elf_start) */
+      struct elfimg e;
+      if (!aif_end () && elf_exec (&e, 0x20000000u))
+	{
+	  unsigned caller = swis_ret (ns_sync_caller);
+	  ns_sync_caller = 0;
+	  syncwho_note ('s', caller, cao (), lo, hi);
+	  struct prog *p = prog_start ();
+	  if (p)
+	    p->elf = p->elf_done = 1;
+	  if (p && p->left)
+	    {
+	      prog_done (p, 0);
+	      syncwho_cur = -1;
+	      return;
+	    }
+	  unsigned n = elf_patch (&e);
+	  ns.patched_sync += n;
+	  ns.elf_starts++;
+	  prog_done (p, n);
+	  syncwho_cur = -1;
+	  return;
+	}
       unsigned end = aif_end ();
       if (end && hi > end)
 	hi = end;
@@ -388,8 +562,24 @@ sync_patch (unsigned lo, unsigned hi)
 	ns_sync_caller = 0;
 	syncwho_note ('s', caller, cao (), lo, hi);
       }
+      /* (0.56) which program (progs.c), and NativeSupport$LeaveApps */
+      struct prog *p = prog_start ();
+      if (p && p->left)
+	{
+	  prog_done (p, 0);
+	  syncwho_cur = -1;
+	  return;
+	}
+      unsigned n = patch_range (lo, hi);
+      ns.patched_sync += n;
+      prog_done (p, n);
+      syncwho_cur = -1;
+      return;
     }
-  ns.patched_sync += patch_range (lo, hi);
+  unsigned n = patch_range (lo, hi);
+  ns.patched_sync += n;
+  if (own_prog)
+    own_prog->words += n;
   syncwho_cur = -1;
 }
 
@@ -599,9 +789,103 @@ write_fixed (unsigned swi, unsigned *r, unsigned lo, unsigned len,
   return 1;
 }
 
+/* (0.57) ELF programs started by *SOMRun (SOManager, ld-riscos): patched
+   as AIF programs are, and known as they are (progs.c).
+
+   An AIF program's image is patched when FileSwitch synchronises it as it
+   starts. SOMRun loads an ELF program at &8000 itself, from its module,
+   and nothing synchronises it (SOManager synchronises only the shared
+   libraries and ld-riscos, in its own dynamic area): so the program's own
+   MRS and MSR ran as they were, where in Linux's user mode an MRS's mode
+   bits are UNKNOWN (a Pi 5 returned a privileged mode) and an MSR to
+   change mode does nothing. UnixLib linked into the program (QEMU,
+   static programs) then misjudged its mode before the big lock.
+
+   When: SOMRun calls OS_FSControl 2 (start application) and then loads
+   the program, and enters it (or ld-riscos) in USR mode with no SWI in
+   between. header.s arms the check at OS_FSControl 2; the next SWI from
+   USR mode comes here, and if &8000 holds an ELF program then its code is
+   patched there. That SWI is, for a static program, its own first one
+   (UnixLib's OS_GetEnv in __main, after _start's six instructions: no
+   privileged ones), and for a dynamic one the dynamic linker's first, in
+   SOManager's area, before any of the program's own code has run (the
+   program was loaded before ld-riscos was: GCCSDK's executables have no
+   text relocations for it to make afterwards). A program that makes its
+   first SWI from a shared library (UnixLib as libunixlib.so) is covered
+   by ld-riscos's. A SWI from USR mode elsewhere in application space
+   (not the program's code) is left, and the check stays armed (at most
+   ELF_MISSES of them); one with no ELF program at &8000 disarms it (an
+   AIF started the same way). Ready for a program, ELF or not, that
+   synchronises its image itself: the program start path above. */
+extern unsigned ns_elf_pending;
+#define ELF_MISSES 64
+static unsigned elf_misses;
+struct elfargs { struct elfimg *e; unsigned limit, ok, n; };
+static int p_elf_exec (void *a) { struct elfargs *x = a; x->ok = elf_exec (x->e, x->limit); return 1; }
+static int p_elf_patch (void *a) { struct elfargs *x = a; x->n = elf_patch (x->e); return 1; }
+
+static void
+elf_start (unsigned ret)
+{
+  unsigned vcpu = get_tls ();
+  unsigned saved = *(volatile unsigned *) (vcpu + 24);
+  regs g = {{ 0 }};
+  int bad = swix_regs (0x10, &g) != 0;		/* OS_GetEnv: the RAM limit */
+  *(volatile unsigned *) (vcpu + 24) = saved;
+  struct elfimg e;
+  struct elfargs x = { &e, bad ? 0 : g.r[1], 0, 0 };
+  if (!probe_call (p_elf_exec, &x) || !x.ok)
+    {
+      ns_elf_pending = 0;			/* not an ELF program */
+      elf_misses = 0;
+      return;
+    }
+  ret = swis_ret (ret) - 4;			/* the SWI */
+  int ours = 0;
+  for (unsigned k = 0; k < e.n; k++)
+    ours |= ret - e.lo[k] < e.hi[k] - e.lo[k];
+  /* or the dynamic linker's (SOManager's area: not the ROM nor the RMA) */
+  if (!ours && e.interp && ret >= 0x20000000u
+      && ret - ROM_LO >= ROM_HI - ROM_LO && !(ret >= rma_lo && ret < rma_hi))
+    ours = 1;
+  if (!ours)
+    {
+      if (++elf_misses >= ELF_MISSES)
+	ns_elf_pending = 0, elf_misses = 0;
+      return;
+    }
+  ns_elf_pending = 0;
+  elf_misses = 0;
+  int sc = syncwho_cur;
+  syncwho_cur = -1;
+  struct prog *p = prog_start ();
+  if (p && p->elf_done)
+    {
+      syncwho_cur = sc;
+      return;			/* this start's, already (a task paged back) */
+    }
+  if (p)
+    p->elf = p->elf_done = 1;
+  if (debug_faults)
+    dbg ("fault-elf-start", e.lo[0], e.end, ret);
+  if (p && p->left)
+    {
+      prog_done (p, 0);
+      syncwho_cur = sc;
+      return;
+    }
+  probe_call (p_elf_patch, &x);
+  ns.patched_sync += x.n;
+  ns.elf_starts++;
+  prog_done (p, x.n);
+  syncwho_cur = sc;
+}
+
 /* The few SWIs answered here, from the SWI vector (ns_swi_vector,
    header.s, which passes the rest on): r[0..12] the caller's registers,
    r[13] the return address. 1 if done (V in SPSR_svc as set here). */
+static const struct { int errnum; char errmess[12]; } bad_address_block = { 0xFC, "Bad address" };
+
 int ns_swi_c (unsigned *r);
 int
 ns_swi_c (unsigned *r)
@@ -613,6 +897,10 @@ ns_swi_c (unsigned *r)
     swi = r[12];
   else if ((swi & 0xfdffff) == 0x6f)
     swi = r[10];
+  /* (0.57) an application started (OS_FSControl 2): the next SWI from USR
+     mode (header.s) */
+  if (ns_elf_pending && (*spsr & 0x0f) == 0 && (*spsr & 0x20) == 0)
+    elf_start (r[13]);
   switch (swi & 0xfdffff)
     {
     case 0x0C:			/* OS_GBPB 1, 2: write bytes */
@@ -653,15 +941,31 @@ ns_swi_c (unsigned *r)
 	  /* CheckMemoryAccess in a PMP area: answered from what is mapped
 	     there (the kernel's page tables don't know: kpmp_logop) */
 	  int f = kpmp_access (r[1], r[2]);
+	  if (f < 0 && low_da_covers (r[1], r[2]))
+	    f = 0xff, ns.lowda++;	/* (0.55) all R/W, as an area's own pages */
 	  if (f < 0)
 	    return 0;
 	  r[1] = (unsigned) f;
 	  ns.mem24++;
 	  break;
 	}
-      if (!os_memory0 (r))
-	return 0;
-      ns.mem0++;
+      {
+	int m0 = os_memory0 (r);
+	if (!m0)
+	  return 0;
+	ns.mem0++;
+	if (m0 < 0)
+	  {
+	    r[0] = (unsigned) &bad_address_block;
+	    if (!(swi & 0x20000))
+	      {
+		r[13] = (unsigned) ns_generr + 4;
+		return 0;
+	      }
+	    *spsr |= CPSR_V;
+	    return 1;
+	  }
+      }
       break;
     case 0x3A:			/* OS_ValidateAddress, the same way */
       {
@@ -725,6 +1029,26 @@ ns_swi_c (unsigned *r)
 	}
       return 0;
     case 0x66:			/* OS_DynamicArea */
+      if (r[0] == 26 && r[1] == 0)
+	{
+	  /* (0.55) reading the application space limit: answered here.
+	     The kernel's (c.LinuxC do_DynArea_AplSpaceLimit, to 5.31-57)
+	     sets the limit to the 0 it is given, and the next task switch
+	     can't map the slot (SIGBUS in the old one: the desktop hung
+	     after anything read it). The limit is the top of application
+	     space's maximum size (OS_ReadDynamicArea -1). RISC OS 5.31-58
+	     reads it without changing it, and gives the same answer, so
+	     this stays for older ROMs and changes nothing there. */
+	  unsigned saved = *(volatile unsigned *) (vcpu + 24);
+	  regs q = {{ -1u }};
+	  int bad = swix_regs (0x5C, &q) != 0;
+	  *(volatile unsigned *) (vcpu + 24) = saved;
+	  if (bad)
+	    return 0;
+	  r[1] = q.r[2] + 0x8000;
+	  ns.aplread++;
+	  break;
+	}
       if (r[0] == 1)
 	rom_pmp_dirty = 1;		/* removing one: look again next time */
       if (r[0] == 0)
