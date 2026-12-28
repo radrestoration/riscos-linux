@@ -32,7 +32,7 @@ CFLAGS := -O2 -marm -march=armv7-a -mno-unaligned-access -fpie -fvisibility=hidd
 LDFLAGS := -nostdlib -static -Wl,--no-dynamic-linker -Wl,-T,common/module.ld \
            -Wl,--build-id=none -Wl,-z,norelro
 
-all: $(OUT)/VFPSupport,ffa $(OUT)/ARMEABISupport,ffa $(OUT)/SoundDMA,ffa $(OUT)/Iconv,ffa $(OUT)/KVMWheel,ffa $(OUT)/WindowScroll,ffa $(OUT)/LinuxAudio,ffa $(OUT)/SoundControl,ffa $(OUT)/NativeSupport,ffa $(OUT)/LinuxCodec,ffa $(OUT)/VCHIQ,ffa $(OUT)/BCMSupport,ffa $(OUT)/PCI,ffa $(OUT)/LinuxShell,ffa $(OUT)/USBDriver,ffa $(OUT)/MbufRes,ffa $(OUT)/LinuxOverlay,ffa $(OUT)/SCSILinux,ffa $(OUT)/MemMapEntries,ffa $(OUT)/NVMeDriver,ffa
+all: $(OUT)/VFPSupport,ffa $(OUT)/ARMEABISupport,ffa $(OUT)/SoundDMA,ffa $(OUT)/Iconv,ffa $(OUT)/KVMWheel,ffa $(OUT)/WindowScroll,ffa $(OUT)/LinuxAudio,ffa $(OUT)/SoundControl,ffa $(OUT)/NativeSupport,ffa $(OUT)/LinuxCodec,ffa $(OUT)/VCHIQ,ffa $(OUT)/BCMSupport,ffa $(OUT)/PCI,ffa $(OUT)/LinuxShell,ffa $(OUT)/USBDriver,ffa $(OUT)/MbufRes,ffa $(OUT)/LinuxOverlay,ffa $(OUT)/SCSILinux,ffa $(OUT)/MemMapEntries,ffa $(OUT)/NVMeDriver,ffa $(OUT)/Resolver,ffa
 
 $(OBJ) $(OUT):
 	mkdir -p $@
@@ -249,6 +249,24 @@ $(OUT)/LinuxShell,ffa: $(OBJ)/LinuxShell.elf $(OBJ)/LinuxShell-at64k.elf common/
 	  0x$$($(NM) $(OBJ)/LinuxShell.elf | awk '$$3=="__got_start"{print $$1}') \
 	  0x$$($(NM) $(OBJ)/LinuxShell.elf | awk '$$3=="__got_end"{print $$1}')
 	cp $(OBJ)/lsh0.bin $@
+
+# --- Resolver: host name lookups, answered by Linux (the images' rol-resolvd) -
+$(OBJ)/Resolver-header.o: Resolver/header.s common/cmodule.inc | $(OBJ)
+	$(AS) -I common -o $@ $<
+$(OBJ)/Resolver-c.o: Resolver/resolver.c Resolver/rolresolv.h LinuxCodec/rolsys.h common/cmodule.h | $(OBJ)
+	$(CC) $(CFLAGS) -I common -c -o $@ $<
+RES_OBJS := $(OBJ)/Resolver-header.o $(OBJ)/Resolver-c.o $(OBJ)/ae-cmodule.o
+$(OBJ)/Resolver.elf: $(RES_OBJS) common/module.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(RES_OBJS) -lgcc
+$(OBJ)/Resolver-at64k.elf: $(RES_OBJS) common/module.ld
+	$(CC) $(CFLAGS) $(LDFLAGS) -Wl,--defsym=__link_base=0x10000 -o $@ $(RES_OBJS) -lgcc
+$(OUT)/Resolver,ffa: $(OBJ)/Resolver.elf $(OBJ)/Resolver-at64k.elf common/check-pic.py | $(OUT)
+	$(OBJCOPY) -O binary $(OBJ)/Resolver.elf $(OBJ)/res0.bin
+	$(OBJCOPY) -O binary $(OBJ)/Resolver-at64k.elf $(OBJ)/res1.bin
+	python3 -B common/check-pic.py $(OBJ)/res0.bin $(OBJ)/res1.bin 0x10000 \
+	  0x$$($(NM) $(OBJ)/Resolver.elf | awk '$$3=="__got_start"{print $$1}') \
+	  0x$$($(NM) $(OBJ)/Resolver.elf | awk '$$3=="__got_end"{print $$1}')
+	cp $(OBJ)/res0.bin $@
 
 # --- MemMapEntries: OS_Find/Read/SetMemMapEntries for the port (memmap.c) ----
 $(OBJ)/MemMapEntries-header.o: MemMapEntries/header.s common/cmodule.inc | $(OBJ)

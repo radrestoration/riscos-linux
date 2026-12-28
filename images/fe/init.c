@@ -1579,6 +1579,18 @@ cmd_up (void)
       execl ("/opt/riscos/rol-usbd", "rol-usbd", (char *) NULL);
       _exit (127);
     }
+  /* rol-resolvd: Linux's resolver for RISC OS's Resolver module (host
+     names looked up as Linux looks them up); it gives up root itself */
+  if (access ("/opt/riscos/rol-resolvd", X_OK) == 0 && fork () == 0)
+    {
+      int null = open ("/dev/null", O_RDWR);
+      dup2 (null, 0);
+      dup2 (null, 1);
+      dup2 (null, 2);
+      setsid ();
+      execl ("/opt/riscos/rol-resolvd", "rol-resolvd", (char *) NULL);
+      _exit (127);
+    }
   /* rol-discd: gives RISC OS the machine's internal discs that are in
      RISC OS's own format (it looks once, and stays only if there are any) */
   if (access ("/opt/riscos/rol-discd", X_OK) == 0 && fork () == 0)

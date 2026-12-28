@@ -95,9 +95,9 @@ Every item, in full: [What RISC OS on Linux adds to his port](docs/what-we-added
 | Part of the image | Source here | Licence |
 |---|---|---|
 | RISC OS 5.31 (the ROM, `/opt/riscos/RISCOS.IMG`) | branch [`riscos-5.31-source`](../../tree/riscos-5.31-source): RISC OS Open's sources of 29 October 2026 merged into the Linux port | Apache-2.0 (most), BSD-3-Clause (some); see each component's LICENSE |
-| The Linux side: `init`, `rol-fb` (screen, keyboard, mouse), `rol-snd` (sound), `rol-netd` (network, Wi-Fi), `rol-cmd` (Linux commands, root password), `rol-usbd` (USB for RISC OS), `rol-modd` (loads Linux's driver modules) | `images/fe/` | MIT |
+| The Linux side: `init`, `rol-fb` (screen, keyboard, mouse), `rol-snd` (sound), `rol-netd` (network, Wi-Fi), `rol-cmd` (Linux commands, root password), `rol-usbd` (USB for RISC OS), `rol-modd` (loads Linux's driver modules), `rol-resolvd` (host name lookups for the Resolver) | `images/fe/` | MIT |
 | `qemu-arm-riscos` (RISC OS on machines without 32-bit ARM) | `qemu/` (patch to QEMU 8.2.2, `build.sh`) | GPL-2.0-or-later, as QEMU |
-| RISC OS modules: NativeSupport, VFPSupport, ARMEABISupport, LinuxAudio, LinuxShell (`*Linux`), USBDriver, KVMWheel, Iconv, LinuxCodec and the VideoCore stand-ins (VCHIQ, BCMSupport, PCI), SoundControl, WindowScroll | `modules/` | MIT, except RISC OS Open's code where marked (`LICENCES.md`) |
+| RISC OS modules: NativeSupport, VFPSupport, ARMEABISupport, LinuxAudio, LinuxShell (`*Linux`), Resolver (host names looked up by Linux), USBDriver, KVMWheel, Iconv, LinuxCodec and the VideoCore stand-ins (VCHIQ, BCMSupport, PCI), SoundControl, WindowScroll | `modules/` | MIT, except RISC OS Open's code where marked (`LICENCES.md`) |
 | Desktop parts: Configure's Updates, Linux network and Scroll wheel plug-ins, the hard disc icon, CaCertificates, PackMan's sources | `harddisc/extras/` (and `harddisc/fetch.sh`, which builds HardDisc4 from RISC OS Open's) | MIT; Mozilla's certificates MPL-2.0 |
 | RiSH, the RISC Shell (the Linux terminal in Apps) | `apps/RiSH/` | MIT; the built program is linked with UnixLib (`licences/UnixLib-COPYING`) |
 | ROBench | `robench/` | MIT |

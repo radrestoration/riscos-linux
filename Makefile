@@ -92,6 +92,8 @@ out/fe/$(ARCH)/%: images/fe/%.c images/fe/linux2ro.h
 	@test -n "$(FE_CC)" || { echo "unknown ARCH=$(ARCH) (arm64 or x86_64)"; exit 1; }
 	mkdir -p $(@D)
 	$(FE_CC) -O2 -static -Wall -Wextra $(FE_CRYPT_$(ARCH)) -o $@ $< $(FE_LIBS_$(ARCH))
+# rol-resolvd shares its messages with modules/Resolver
+out/fe/$(ARCH)/rol-resolvd: modules/Resolver/rolresolv.h
 .PHONY: fe
 
 # The x86-64 image (images/mkimage-x86_64.sh: Debian's kernel, BIOS and UEFI) and a VM to boot it. One image for both:

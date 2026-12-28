@@ -48,6 +48,9 @@ X RMEnsure LinuxShell 0 RMLoad <IXFS$HardDisc4>.TestBed.Modules.LinuxShell
 | password, protected or not (IXSupport's own needs Linux programs and a
 | terminal in RISC OS's view of the files, which protected RISC OS hasn't)
 X Set Alias$IXRun LinuxUser %%*0
+| Resolver: host names looked up by Linux (the image's rol-resolvd), in
+| place of the ROM's Resolver (0.76), where the image has it
+X RMEnsure Resolver 1.00 RMLoad <IXFS$HardDisc4>.TestBed.Modules.Resolver
 | USBDriver: RISC OS's USB device interface on Linux's usbfs, for the USB devices
 | Linux has no driver for (phones, cameras: PDFS)
 X RMEnsure USBDriver 0 RMLoad <IXFS$HardDisc4>.TestBed.Modules.USBDriver

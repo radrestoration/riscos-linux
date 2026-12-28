@@ -8,6 +8,45 @@ RISC OS 5.31-29 (the `riscos-5.31-source` branch), NativeSupport 0.34 to
 riscos-rolpkg's CHANGELOG lists each package; the next images will
 include them.
 
+### Resolver: host names looked up by Linux (28 Dec 2026)
+
+RISC OS on Linux's own Resolver (`modules/Resolver`, 1.00), in place of the
+ROM's binary-only Resolver 0.76. It hands each lookup to Linux, so
+`/etc/hosts`, the name servers DHCP or a VPN gave and `/etc/nsswitch.conf`
+decide, and nothing has to keep `Inet$Resolvers` up to date for it. It
+works only on RISC OS on Linux.
+
+- **The module** (ARM C, on the C module framework; natively and under
+  QEMU): the ROM Resolver's title, SWI chunk and command, with the
+  interface its callers in RISC OS Open's sources use:
+  - `Resolver_GetHostByName` (&46000: R0 = 0, R1 = name; waits) and
+    `Resolver_GetHost` (&46001: R0 = name; EINPROGRESS until the answer is
+    in, never waits), giving a `struct hostent` in the RMA;
+  - a dotted address is looked up the other way (OmniNFS, inetlib's
+    `gethostbyaddr`): Linux's name for it, or the address itself;
+  - answers are kept a minute (failures 5 s), 32 names at a time;
+    `*ResolverConfig` forgets them;
+  - `Resolver_GetCache` and `Resolver_CacheControl` (&46002, &46003) are
+    named, but give "Bad Resolver request": nothing documents them and
+    nothing in the sources calls them.
+  - The error texts are the ROM Resolver's (its Messages); their numbers
+    (&823900...) are provisional until RISC OS Open gives the real ones.
+- **`rol-resolvd`** (`images/fe`): answers the module over the abstract
+  socket "rol-resolver" (SOCK_SEQPACKET; `modules/Resolver/rolresolv.h`),
+  each lookup in a thread of its own with `gethostbyname2_r` and
+  `gethostbyaddr_r`. Started by init, it gives up root for RISC OS's own
+  user, so lookups go out as RISC OS's traffic does (the VPN's kill switch
+  lets root's out). Built static: glibc's files and dns sources are built
+  in; other NSS sources (mdns, resolve) need their shared libraries.
+- **The x86-64 image** has both; TestBed's boot file loads the module
+  where HardDisc4.TestBed.Modules has it. Without rol-resolvd, lookups give
+  "No DNS service configured (Linux's rol-resolvd isn't running)".
+- **Tests:** `resolver` and `resolver-none` in `tests/run.sh` (a host
+  rol-resolvd, built there).
+- Programs built with UnixLib don't use the Resolver (checked with
+  `gethostbyname` and `getaddrinfo`): UnixLib looks names up itself, as
+  before, and doesn't read Linux's `/etc/hosts`.
+
 ### x86-64 groundwork, from pull request #1; 21 Dec 2026)
 
 Peter's work towards an x86-64 (PC and VM) image, merged:
