@@ -132,7 +132,9 @@ The licence texts are in `licences/` and on each image's FAT partition.
 - **x86-64 (work in progress):** `kernel/x86_64-7.2` (mainline v7.2,
   `mkconfig.sh` from `x86_64_defconfig` and `fragment`), `STATIC=1 qemu/build.sh`,
   `images/mkimage-x86_64.sh` (it needs riscos-rolpkg with amd64 packages, not yet
-  published), `make run-x86_64`.
+  published), `make run-x86_64` (it boots the GCC-built ROM from riscos-source's
+  `make full-image`; `make run-x86_64-legacy` boots the ROM in the image, RISC OS
+  Open's DDE-built one).
 - **RISC OS modules, QEMU, tests:** `make RCD_DIR=...` (needs
   [riscos-crossdev](https://github.com/adyoull/riscos-crossdev)); see `TESTBED.md`.
 - **RISC OS 5.31:** the `riscos-5.31-source` branch, built as the Linux port's

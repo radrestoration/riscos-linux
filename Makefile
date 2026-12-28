@@ -29,7 +29,7 @@ ifeq ($(origin RCD_DIR),undefined)
     RCD_DIR := /opt/riscos-crossdev
   else ifneq ($(wildcard $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../riscos-crossdev/riscos.mk)),)
     RCD_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../riscos-crossdev)
-  else ifneq ($(filter-out run-x86_64 clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,x),)
+  else ifneq ($(filter-out run-x86_64 run-x86_64-legacy run-x86_64-gcc run-x86_64-vm clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,x),)
     $(error riscos-crossdev not found: tried /opt/riscos-crossdev and ../riscos-crossdev; set RCD_DIR=...)
   endif
 endif
@@ -102,7 +102,8 @@ out/fe/$(ARCH)/rol-resolvd: modules/Resolver/rolresolv.h
 # make run-x86_64 boots it (qemu-system-x86_64, KVM, OVMF; the serial console goes to out/x86_64/serial.log;
 # HOST_SHARE=DIR shows DIR in RISC OS as HardDisc4.Host; sshd, root/riscos: ssh -p 2222 root@127.0.0.1) through a
 # layer of its own (out/x86_64/run.qcow2), so the image itself stays as built: what you change in the VM is kept until
-# the image is rebuilt (or FRESH=1). RUN_ROM=FILE runs that ROM instead of the one in the image. make image-usb makes the stick image from the same build (below).
+# the image is rebuilt (or FRESH=1). It runs the GCC-built ROM (riscos-source's make full-image; see GCC_ROM below); make run-x86_64-legacy
+# runs the ROM in the image (RISC OS Open's, built with the DDE) instead, and RUN_ROM=FILE runs any other ROM. make image-usb makes the stick image from the same build (below).
 X86_IMG ?= $(CURDIR)/out/x86_64/build/riscos-x86_64.img
 OVMF ?= /usr/share/OVMF/OVMF_CODE_4M.fd
 OVMF_VARS ?= /usr/share/OVMF/OVMF_VARS_4M.fd
@@ -135,8 +136,9 @@ X86_RUN_DISK ?= $(CURDIR)/out/x86_64/run.qcow2
 # the image is built first when it is not there (after make clean, say)
 $(X86_IMG):
 	$(MAKE) image-x86_64
-run-x86_64: $(X86_IMG)
+run-x86_64-vm: $(X86_IMG)
 	mkdir -p out/x86_64
+	rm -rf out/x86_64/rom
 	$(if $(RUN_ROM),rm -rf out/x86_64/rom; mkdir -p out/x86_64/rom; cp $(RUN_ROM) out/x86_64/rom/RISCOS.IMG; chmod +x out/x86_64/rom/RISCOS.IMG)
 	if [ -n "$(FRESH)" ] || [ ! -f $(X86_RUN_DISK) ] || [ $(X86_IMG) -nt $(X86_RUN_DISK) ]; then \
 	  qemu-img create -q -f qcow2 -F raw -b $(X86_IMG) $(X86_RUN_DISK); fi
@@ -149,11 +151,16 @@ run-x86_64: $(X86_IMG)
 	  -device virtio-net-pci,netdev=net0 -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
 	  $(HOST_SHARE_ARGS) $(ROM_SHARE_ARGS) \
 	  -serial file:out/x86_64/serial.log -display $(X86_DISPLAY)
-# run-x86_64 with the GCC-built ROM (riscos-source's make full-image); GCC_ROM=FILE for another one
+# run-x86_64 runs the GCC-built ROM (riscos-source's make full-image); GCC_ROM=FILE for another one, RUN_ROM=FILE for any
+# ROM at all. run-x86_64-legacy runs the ROM that is in the image (RISC OS Open's, built with the DDE).
+# (run-x86_64-vm is the VM itself: RUN_ROM empty means the image's ROM.)
 GCC_ROM ?= $(abspath $(CURDIR)/../riscos-source/build/gcc/RISCOS-gcc-full.IMG)
-run-x86_64-gcc:
-	@test -f $(GCC_ROM) || { echo "no ROM at $(GCC_ROM): make full-image in riscos-source/Unix/gccbuild, or set GCC_ROM=FILE"; exit 1; }
-	$(MAKE) run-x86_64 RUN_ROM=$(GCC_ROM)
+run-x86_64:
+	@test -n "$(RUN_ROM)" || test -f $(GCC_ROM) || { echo "no GCC ROM at $(GCC_ROM): make full-image in riscos-source/Unix/gccbuild, set GCC_ROM=FILE, or use make run-x86_64-legacy"; exit 1; }
+	$(MAKE) run-x86_64-vm RUN_ROM=$(or $(RUN_ROM),$(GCC_ROM))
+run-x86_64-gcc: run-x86_64
+run-x86_64-legacy:
+	$(MAKE) run-x86_64-vm RUN_ROM=
 # the stick image (dd it to a stick, boot it, run riscos-install in a Linux shell to put it on a disk): the image that
 # was built and tested, not a new build, plus the last step (images/finish-usb.sh: DEV_TOOLS=0 takes the development
 # login out, for a release). X86_USB_IMG is the file.
@@ -164,7 +171,7 @@ image-usb:
 # remove what the x86-64 build and tests leave behind (x86native/clean.sh says what first): make clean-x86 [WHAT=...]
 clean-x86:
 	x86native/clean.sh --do $(WHAT)
-.PHONY: image-x86_64 run-x86_64 run-x86_64-gcc clean-x86 image-usb
+.PHONY: image-x86_64 run-x86_64 run-x86_64-vm run-x86_64-legacy run-x86_64-gcc clean-x86 image-usb
 
 out/bin/rol-kvm-aarch64: tools/rol-kvm.c
 	mkdir -p out/bin
