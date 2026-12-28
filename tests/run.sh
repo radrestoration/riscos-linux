@@ -166,6 +166,30 @@ if [ "$ixrun_wanted" = 1 ]; then
     echo "SKIP  $ixrun_names (needs root, QEMU and a C compiler for a host rol-cmd)"
   fi
 fi
+# Resolver (modules/Resolver): host name lookups passed to Linux through a
+# host rol-resolvd (images/fe/rol-resolvd.c, built here), as on the
+# images; then with no rol-resolvd, when lookups must give an error. (Not
+# in the native VM: rol-resolvd's socket is the host's.)
+resolver_names='resolver resolver-none'
+resolver_wanted=1
+if [ ${#want[@]} -gt 0 ]; then
+  resolver_wanted=0
+  for n in $resolver_names; do printf '%s\n' "${want[@]}" | grep -qx "$n" && resolver_wanted=1; done
+fi
+if [ "$resolver_wanted" = 1 ]; then
+  if [ -z "${ROL_VM:-}" ] && [ -f "$TB/out/modules/Resolver,ffa" ] && command -v cc >/dev/null &&
+     mkdir -p "$T" && cc -O2 -pthread -o "$T/rol-resolvd-host" "$TB/images/fe/rol-resolvd.c" 2>/dev/null; then
+    "$T/rol-resolvd-host" 2>/dev/null & resolver_pid=$!
+    sleep 0.2
+    check resolver 0 '^resolver ok' 120 '' -- -m "$TB/out/modules/Resolver,ffa" \
+      -c 'BASIC -quit IXFS:$.'"$(printf '%s' "${HERE#/}" | tr './' '/.')"'.programs.resolver/bas'
+    kill "$resolver_pid" 2>/dev/null; wait "$resolver_pid" 2>/dev/null
+    check resolver-none 0 '^resolver ok' 120 RISC_OS_ResolverTest_Mode=none -- -m "$TB/out/modules/Resolver,ffa" \
+      -c 'BASIC -quit IXFS:$.'"$(printf '%s' "${HERE#/}" | tr './' '/.')"'.programs.resolver/bas'
+  else
+    echo "SKIP  $resolver_names (needs QEMU, out/modules/Resolver,ffa and a C compiler for a host rol-resolvd)"
+  fi
+fi
 # The HAL counter reloads at each centisecond tick, as on hardware
 # (needs RISC OS 5.31-15: it reloaded once a second)
 check hal-counter 0 '^halcounter ok' 60 '' -- \

@@ -227,7 +227,7 @@ harddisc_into () {
   # (riscos-harddisc's postinst moves it out of PreDesk and brings it up to
   # date): what the Pi image has in HardDisc4.TestBed (same files, by checksum)
   tb=$hd/TestBed/Modules; mkdir -p "$tb"
-  for m in VFPSupport SoundControl WindowScroll BASICVFP SharedSound; do cp "$MODOUT/$m,ffa" "$tb/"; done
+  for m in VFPSupport SoundControl WindowScroll BASICVFP SharedSound Resolver; do cp "$MODOUT/$m,ffa" "$tb/"; done
   # the loader for x86-64 programs: in !Boot.Library; TestBed,feb sets the &FE6 run type to it at start-up
   mkdir -p "$hd/!Boot/Library"; cp "$X86RUN" "$hd/!Boot/Library/x86run,ff8"      # (!Boot.Library: on Library$Path, so it is also a command)
   cp "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul" "$tb/SharedULib,ffa"
@@ -415,7 +415,7 @@ fi
 if [ $ROOTARG = --root ]; then   # (the whole image: its inputs, then the packages)
 for f in "$FE/init" "$QEMU" "$ROM" "$X86RUN" "$ROLPKG/tools/build.sh"; do [ -e "$f" ] || { echo "missing $f" >&2; exit 1; }; done
 [ -d "$HARDDISC" ] || { echo "missing $HARDDISC" >&2; exit 1; }
-for f in "$ROBENCH_NATIVE" "$MODOUT/BASICVFP,ffa" "$MODOUT/SharedSound,ffa" "$MODOUT/SoundControl,ffa" "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul"; do
+for f in "$ROBENCH_NATIVE" "$MODOUT/BASICVFP,ffa" "$MODOUT/SharedSound,ffa" "$MODOUT/SoundControl,ffa" "$MODOUT/Resolver,ffa" "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul"; do
   [ -e "$f" ] || { echo "missing $f (make modules basicvfp; riscos-crossdev in RCD_DIR)" >&2; exit 1; }
 done
 mkdir -p "$WORK/debian" "$WORK/debs"
@@ -445,7 +445,7 @@ done
 # the packages for amd64
 ST=$WORK/stage; rm -rf "$ST"; mkdir -p "$ST/opt/riscos" "$ST/usr/sbin" "$ST/usr/share/riscos"
 install -m755 "$FE/init" "$ST/usr/sbin/init"
-for p in rol-cmd rol-discd rol-fb rol-modd rol-netd rol-print rol-snd rol-usbd; do
+for p in rol-cmd rol-discd rol-fb rol-modd rol-netd rol-print rol-resolvd rol-snd rol-usbd; do
   install -m755 "$FE/$p" "$ST/opt/riscos/$p"
 done
 install -m755 "$QEMU" "$ST/opt/riscos/qemu-arm-riscos"
