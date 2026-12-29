@@ -68,6 +68,53 @@
 #include <time.h>
 #include "rx86host.h"
 static void rx86_start_tick(void);
+#define RX86_TICK_SIG SIGVTALRM
+
+/* ---- switching stacks ----
+ * Between the runner and the native code there is only a change of stack and of the registers a C function keeps.
+ * The C library's swapcontext also saves and sets the signal mask, a system call each time (two or more for each
+ * crossing), which was most of what a crossing cost. The mask is left alone here: both sides run with the same
+ * one. The exception is a switch made from a signal handler, where every signal is blocked (rx86_switch_out).
+ * (A shadow stack would not survive this: qemu is not built to have one.) */
+typedef struct { uint64_t sp; } rx86_ctx;
+
+/* save the registers on this stack and its pointer in *save; take up the stack saved in *load */
+__attribute__((visibility("hidden"))) void rx86_switch(rx86_ctx *save, const rx86_ctx *load);
+__asm__(".text\n"
+        ".p2align 4\n"
+        ".globl rx86_switch\n"
+        ".hidden rx86_switch\n"
+        ".type rx86_switch, @function\n"
+        "rx86_switch:\n"
+        "  endbr64\n"
+        "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n  pushq %r13\n  pushq %r14\n  pushq %r15\n"
+        "  subq $8, %rsp\n"
+        "  stmxcsr (%rsp)\n"
+        "  fnstcw 4(%rsp)\n"
+        "  movq %rsp, (%rdi)\n"
+        "  movq (%rsi), %rsp\n"
+        "  ldmxcsr (%rsp)\n"
+        "  fldcw 4(%rsp)\n"
+        "  addq $8, %rsp\n"
+        "  popq %r15\n  popq %r14\n  popq %r13\n  popq %r12\n  popq %rbx\n  popq %rbp\n"
+        "  ret\n"
+        ".size rx86_switch, .-rx86_switch\n");
+
+/* a new context which, when first switched to, calls fn (which must not return) on the stack ending at top */
+static void rx86_ctx_make(rx86_ctx *ctx, uint64_t top, void (*fn)(void))
+{
+    uint64_t *sp = (uint64_t *)(uintptr_t)(top & ~15ull);
+    uint32_t mxcsr;
+    uint16_t fcw;
+    __asm__ volatile("stmxcsr %0\n\tfnstcw %1" : "=m"(mxcsr), "=m"(fcw));
+    *--sp = 0;                                  /* where fn would return to: it sees an aligned call */
+    *--sp = (uint64_t)(uintptr_t)fn;
+    for (int i = 0; i < 6; i++) {
+        *--sp = 0;                              /* rbp, rbx, r12-r15 */
+    }
+    *--sp = mxcsr | (uint64_t)fcw << 32;
+    ctx->sp = (uint64_t)(uintptr_t)sp;
+}
 #define RX86_MAX 16
 enum { RX86_FREE, RX86_RUNNING, RX86_SWI, RX86_ENDED };
 struct rx86_gate {              /* what the native entry point is given: in guest memory */
@@ -109,7 +156,7 @@ struct rx86_frame {             /* the outer level, while an ARM-to-native call 
 };
 struct rx86 {
     int state, id;
-    ucontext_t nctxs[RX86_NEST], lctxs[RX86_NEST];   /* by nesting level */
+    rx86_ctx nctxs[RX86_NEST], lctxs[RX86_NEST];      /* by nesting level */
     int depth, preempt;         /* nesting level; the ARM side is running a tick's SWI */
     struct rx86_frame frames[RX86_NEST];
     uint32_t cb_fn, cb_user, cb_args[4];
@@ -275,7 +322,7 @@ static uint32_t rx86_gate_swi(uint32_t swi, uint32_t regs[10])
     c->last_fix = 0xffffffff;
     memcpy(c->regs, regs, sizeof(c->regs));
     c->state = RX86_SWI;
-    swapcontext(&NCTX(c), &LCTX(c));        /* back to qemu: run the SWI */
+    rx86_switch(&NCTX(c), &LCTX(c));        /* back to qemu: run the SWI */
     c->in_gate = 0;
     memcpy(regs, c->out, sizeof(c->out));
     rx86_set_flags(c, c->out_v);
@@ -285,12 +332,6 @@ static uint32_t rx86_gate_swi(uint32_t swi, uint32_t regs[10])
 static void rx86_trampoline(void)
 {
     struct rx86 *c = rx86_cur;
-    {   /* the context starts with qemu's signal mask, which blocks the tick: native code takes it */
-        sigset_t tick;
-        sigemptyset(&tick);
-        sigaddset(&tick, SIGVTALRM);
-        sigprocmask(SIG_UNBLOCK, &tick, NULL);
-    }
     if (c->depth > 0) {             /* a call from the ARM side */
         typedef uint32_t (*cbfn)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
         c->status = (int)((cbfn)(uintptr_t)c->cb_fn)(c->cb_args[0], c->cb_args[1], c->cb_args[2],
@@ -308,7 +349,7 @@ static void rx86_trampoline(void)
         _exit(0);
     }
     c->state = RX86_ENDED;
-    swapcontext(&NCTX(c), &LCTX(c));
+    rx86_switch(&NCTX(c), &LCTX(c));
 }
 
 static void rx86_child_wait(struct rx86 *c);
@@ -325,7 +366,7 @@ static void rx86_run(struct rx86_arm *env, struct rx86 *c)
     if (c->child) {
         rx86_child_wait(c);
     } else {
-        swapcontext(&LCTX(c), &NCTX(c));
+        rx86_switch(&LCTX(c), &NCTX(c));
     }
     rx86_dispatch(env, c);
 }
@@ -758,11 +799,7 @@ static bool riscos_x86_enter(struct rx86_arm *env, bool spawn)
         return true;
     }
     rx86_make_gate(c, sbase, heapbase, heapsize);
-    getcontext(&NCTX(c));
-    NCTX(c).uc_stack.ss_sp = rx86_g2h(sbase + RX86_STACK_BELOW);
-    NCTX(c).uc_stack.ss_size = ssize - RX86_STACK_BELOW;
-    NCTX(c).uc_link = NULL;
-    makecontext(&NCTX(c), rx86_trampoline, 0);
+    rx86_ctx_make(&NCTX(c), (uint64_t)(uintptr_t)rx86_g2h(sbase) + ssize, rx86_trampoline);
     c->depth = 0;
     c->preempt = 0;
     c->child = c->is_child = 0;
@@ -907,7 +944,8 @@ static void rx86_spawn_child(struct rx86_arm *env, struct rx86 *c)
             sa.sa_flags = SA_RESTART;
             sigaction(SIGUSR1, &sa, NULL);
         }
-        setcontext(&NCTX(c));
+        rx86_ctx none_to_keep;
+        rx86_switch(&none_to_keep, &NCTX(c));
         _exit(1);
     }
     close(p2c[0]);
@@ -1109,9 +1147,8 @@ static bool riscos_x86_modload(struct rx86_arm *env)
     c->preempt = c->fixing = c->probing = 0;
     c->child = c->is_child = 0;
     c->name[0] = 0;
-    getcontext(&NCTX(c));
     /* parked "in a SWI": the stack pointer calls nest below (see riscos_x86_call) */
-    NCTX(c).uc_mcontext.gregs[REG_RSP] = (greg_t)(sbase + ssize - 64);
+    NCTX(c).sp = sbase + ssize - 64;
     c->state = RX86_SWI;
     rx86_arm_set_reg(env, 0, c->id);
     rx86_arm_set_reg(env, 1, entry);
@@ -1191,7 +1228,7 @@ static bool riscos_x86_call(struct rx86_arm *env)
         return true;
     }
     rx86_frame_save(env, c);
-    uint64_t sp = (uint64_t)NCTX(c).uc_mcontext.gregs[REG_RSP];
+    uint64_t sp = NCTX(c).sp;
     uint64_t top = (sp - 512) & ~15ull;     /* below the parked code's stack and its red zone */
     c->cb_fn = rx86_arm_reg(env, 10);
     c->cb_user = rx86_arm_reg(env, 9);
@@ -1202,11 +1239,7 @@ static bool riscos_x86_call(struct rx86_arm *env)
     c->state = RX86_RUNNING;
     c->fixing = c->probing = c->preempt = 0;
     c->last_fix = 0xffffffff;
-    getcontext(&NCTX(c));
-    NCTX(c).uc_stack.ss_sp = (void *)(uintptr_t)(top - RX86_CB_STACK);
-    NCTX(c).uc_stack.ss_size = RX86_CB_STACK;
-    NCTX(c).uc_link = NULL;
-    makecontext(&NCTX(c), rx86_trampoline, 0);
+    rx86_ctx_make(&NCTX(c), top, rx86_trampoline);
     rx86_run(env, c);
     return true;
 }
@@ -1234,7 +1267,6 @@ static void rx86_cb_finish(struct rx86_arm *env, struct rx86 *c)
    dropped), so RISC OS can take its interrupts and run its callbacks. */
 static int rx86_tick_on;
 bool rx86_native_signal(int sig, siginfo_t *info, void *puc);
-#define RX86_TICK_SIG SIGVTALRM
 #define RX86_TICK_NS 5000000
 static void rx86_tick_handler(int sig, siginfo_t *info, void *puc)
 {
@@ -1267,6 +1299,10 @@ static void rx86_start_tick(void)
         return;
     }
     struct itimerspec its = { { 0, RX86_TICK_NS }, { 0, RX86_TICK_NS } };
+    sigset_t tick;                              /* native code takes it: in case it is blocked */
+    sigemptyset(&tick);
+    sigaddset(&tick, RX86_TICK_SIG);
+    pthread_sigmask(SIG_UNBLOCK, &tick, NULL);
     if (timer_settime(t, 0, &its, NULL) == 0) {
         rx86_tick_on = 1;
     }
@@ -1281,6 +1317,28 @@ void rx86_keep_tick(void *sigmask)
     if (rx86_tick_on) {
         sigdelset(sigmask, RX86_TICK_SIG);
     }
+    /* (and a switch into native code can come before the CPU loop unblocks the rest: its faults must still be
+       delivered) */
+    sigdelset(sigmask, SIGSEGV);
+    sigdelset(sigmask, SIGBUS);
+    sigdelset(sigmask, SIGFPE);
+    sigdelset(sigmask, SIGILL);
+    sigdelset(sigmask, SIGTRAP);
+}
+
+/* switch back to qemu from a signal handler, which has every signal blocked: qemu gets the mask of the code the
+   signal interrupted. That mask may be all blocked too (a signal for qemu came while the native code ran: see
+   rx86_keep_tick), until the CPU loop has dealt with the signal; so when resumed, the interrupted code carries on
+   with the mask qemu has by then, not with the one it had (else it stays blocked, and RISC OS's own signals never
+   arrive). The handler has its own mask again meanwhile. */
+static void rx86_switch_out(struct rx86 *c, ucontext_t *uc)
+{
+    sigset_t handler, now;
+    pthread_sigmask(SIG_SETMASK, &uc->uc_sigmask, &handler);
+    rx86_switch(&NCTX(c), &LCTX(c));
+    pthread_sigmask(SIG_SETMASK, &handler, &now);
+    sigdelset(&now, RX86_TICK_SIG);
+    memcpy(&uc->uc_sigmask, &now, _NSIG / 8);   /* (the size of the kernel's, in the signal frame) */
 }
 
 /*
@@ -1296,13 +1354,18 @@ bool rx86_native_signal(int sig, siginfo_t *info, void *puc)
     struct rx86 *c = rx86_cur;
     if (sig == RX86_TICK_SIG && rx86_tick_on) {
         /* the tick: native code running gives the emulated side a turn (see rx86_start_tick) */
-        if (c && c->state == RX86_RUNNING && !c->in_gate && !c->child) {   /* (a separate process isn't ours to preempt: this thread is waiting for it) */
+        /* (a separate process isn't ours to preempt: this thread is waiting for it. And only native code is
+           preempted, whose stacks are in RISC OS's memory, below 4GB: the state is RUNNING a little before the
+           switch to it) */
+        ucontext_t *uc = puc;
+        if (c && c->state == RX86_RUNNING && !c->in_gate && !c->child &&
+            (uint64_t)uc->uc_mcontext.gregs[REG_RSP] < 0x100000000ull) {
             memset(c->regs, 0, sizeof(c->regs));
             c->swi = 0x42;                      /* OS_ReadMonotonicTime */
             c->last_fix = 0xffffffff;
             c->preempt = 1;
             c->state = RX86_SWI;
-            swapcontext(&NCTX(c), &LCTX(c));    /* from the signal handler: sigreturn resumes it */
+            rx86_switch_out(c, uc);             /* from the signal handler: sigreturn resumes it */
         }
         return true;
     }
@@ -1342,11 +1405,11 @@ bool rx86_native_signal(int sig, siginfo_t *info, void *puc)
         c->probing = 1;
         c->probe_invalid = 1;
         c->state = RX86_SWI;
-        swapcontext(&NCTX(c), &LCTX(c));
+        rx86_switch_out(c, puc);
         if (!c->probe_invalid) {
             c->fixing = 1;                  /* have the emulated side touch it, so RISC OS maps it */
             c->state = RX86_SWI;
-            swapcontext(&NCTX(c), &LCTX(c));
+            rx86_switch_out(c, puc);
             return true;                    /* ... and the instruction runs again */
         }
     }
@@ -1382,7 +1445,7 @@ bool rx86_native_signal(int sig, siginfo_t *info, void *puc)
            with the error block as its result, so the caller gets the error and the call's frame goes */
         c->status = (int)c->errblock;
         c->state = RX86_ENDED;
-        swapcontext(&NCTX(c), &LCTX(c));
+        rx86_switch_out(c, puc);
         _exit(1);
     }
     memset(c->regs, 0, sizeof(c->regs));
@@ -1394,7 +1457,7 @@ bool rx86_native_signal(int sig, siginfo_t *info, void *puc)
         uint32_t out[10];
         rx86_child_yield(c, c->swi, c->regs, out);
     } else {
-        swapcontext(&NCTX(c), &LCTX(c));
+        rx86_switch_out(c, puc);
     }
     _exit(1);                               /* the error handler returned: nothing to go back to */
 }

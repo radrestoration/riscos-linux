@@ -8,6 +8,15 @@ RISC OS 5.31-29 (the `riscos-5.31-source` branch), NativeSupport 0.34 to
 riscos-rolpkg's CHANGELOG lists each package; the next images will
 include them.
 
+### Cheaper calls between ARM and x86-64 code (29 Dec 2026)
+
+The native-call core (`x86native/host/rx86core.c`, part of
+`qemu-arm-riscos`) switched stacks with `swapcontext`, which saves and sets
+the signal mask with a system call each way. It now switches with its own
+few instructions, and touches the mask only when the switch is made from a
+signal handler (the 5 ms tick, a fault). A call into a C module, and each
+SWI the module makes, cost much less; `tests/regress.sh` passes.
+
 ### Resolver: host names looked up by Linux (28 Dec 2026)
 
 RISC OS on Linux's own Resolver (`modules/Resolver`, 1.00), in place of the
