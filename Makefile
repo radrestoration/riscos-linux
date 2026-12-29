@@ -103,7 +103,7 @@ out/fe/$(ARCH)/rol-resolvd: modules/Resolver/rolresolv.h
 .PHONY: fe
 
 # The x86-64 image (images/mkimage-x86_64.sh: Debian's kernel, BIOS and UEFI) and a VM to boot it. One image for both:
-# make image-x86_64 builds it (the helpers, the static qemu, the modules, the native x86-64 programs, then the script;
+# make image-x86_64 builds it (the GCC ROM, the helpers, the static qemu, the modules, the native x86-64 programs, then the script;
 # make image-x86_64-disc: only its hard disc, below);
 # make run-x86_64 boots it (qemu-system-x86_64, KVM, OVMF; the serial console goes to out/x86_64/serial.log;
 # HOST_SHARE=DIR shows DIR in RISC OS as HardDisc4.Host; sshd, root/riscos: ssh -p 2222 root@127.0.0.1) through a
@@ -119,7 +119,22 @@ ROM_SHARE_ARGS = $(if $(RUN_ROM),-virtfs local$(comma)path=out/x86_64/rom$(comma
 HOST_SHARE_ARGS = $(if $(HOST_SHARE),-virtfs local$(comma)path=$(HOST_SHARE)$(comma)mount_tag=hostshare$(comma)security_model=none$(comma)id=hs0)
 out/bin/qemu-arm-riscos-static: $(wildcard qemu/*.patch) qemu/build.sh $(wildcard x86native/host/*.[ch])
 	STATIC=1 qemu/build.sh
-image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
+# The GCC-built ROM that run-x86_64 boots. make image-x86_64 brings it up to date when it is the one in the sibling
+# riscos-source checkout (not with GCC_ROM=FILE, or where there is no checkout). The image itself holds out/rom/RISCOS.IMG.
+GCC_TREE ?= $(abspath $(CURDIR)/../riscos-source)
+GCC_TREE_ROM := $(GCC_TREE)/build/gcc/RISCOS-gcc-full.IMG
+GCC_ROM ?= $(GCC_TREE_ROM)
+gcc-rom:
+ifeq ($(GCC_ROM),$(GCC_TREE_ROM))
+ifneq ($(wildcard $(GCC_TREE)/Unix/gccbuild/Makefile),)
+	$(MAKE) -C $(GCC_TREE)/Unix/gccbuild full-image TESTBED=$(CURDIR) $(if $(RCD_DIR),CROSSDEV=$(abspath $(RCD_DIR)))
+endif
+endif
+# first of the image targets' prerequisites, so that it asks before anything is built
+sudo-first:
+	@images/sudo-first.sh $$PPID
+.PHONY: gcc-rom sudo-first
+image-x86_64: sudo-first gcc-rom out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) fe ARCH=x86_64
 	$(MAKE) modules
 	mkdir -p out/pirom
@@ -129,7 +144,7 @@ image-x86_64: out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 # Only the hard disc, in the image already made (after changing the disc: a layer, harddisc/x86-apps): the
 # image's root file system is unpacked in a scratch directory under out/x86_64/build, its HardDisc4 replaced and the
 # PackMan packages put in again, and packed back; the Debian system, the kernel and the boot partition stay as built.
-image-x86_64-disc: $(HD_TARGET)
+image-x86_64-disc: sudo-first $(HD_TARGET)
 	$(MAKE) modules
 	$(MAKE) basicvfp
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
@@ -167,7 +182,6 @@ run-x86_64-vm: $(X86_IMG)
 # run-x86_64 runs the GCC-built ROM (riscos-source's make full-image); GCC_ROM=FILE for another one, RUN_ROM=FILE for any
 # ROM at all. run-x86_64-legacy runs the ROM that is in the image (RISC OS Open's, built with the DDE).
 # (run-x86_64-vm is the VM itself: RUN_ROM empty means the image's ROM.)
-GCC_ROM ?= $(abspath $(CURDIR)/../riscos-source/build/gcc/RISCOS-gcc-full.IMG)
 run-x86_64:
 	@test -n "$(RUN_ROM)" || test -f $(GCC_ROM) || { echo "no GCC ROM at $(GCC_ROM): make full-image in riscos-source/Unix/gccbuild, set GCC_ROM=FILE, or use make run-x86_64-legacy"; exit 1; }
 	$(MAKE) run-x86_64-vm RUN_ROM=$(or $(RUN_ROM),$(GCC_ROM))
