@@ -29,7 +29,7 @@ ifeq ($(origin RCD_DIR),undefined)
     RCD_DIR := /opt/riscos-crossdev
   else ifneq ($(wildcard $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../riscos-crossdev/riscos.mk)),)
     RCD_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../riscos-crossdev)
-  else ifneq ($(filter-out run-x86_64 run-x86_64-legacy run-x86_64-gcc run-x86_64-vm clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,x),)
+  else ifneq ($(filter-out qemu-host run-x86_64 run-x86_64-legacy run-x86_64-gcc run-x86_64-vm clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,x),)
     $(error riscos-crossdev not found: tried /opt/riscos-crossdev and ../riscos-crossdev; set RCD_DIR=...)
   endif
 endif
@@ -130,6 +130,13 @@ image-x86_64-disc: $(HD_TARGET)
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh --disc
 .PHONY: image-x86_64-disc
 # X86_DISPLAY=none X86_AUDIO=none: a VM with no window or sound (a check of the image or a ROM from a script: timeout 120 make run-x86_64 ...)
+# make qemu-host builds the host's QEMU with qemu/host's fixes (the pointer's colours); run-x86_64 uses it when it is
+# there, else the system's. X86_QEMU=FILE for another one. (It takes its BIOS and ROM files from the system's QEMU.)
+X86_QEMU_BUILT := $(CURDIR)/out/bin/qemu-system-x86_64-riscos
+X86_QEMU ?= $(if $(wildcard $(X86_QEMU_BUILT)),$(X86_QEMU_BUILT) -L /usr/share/qemu -L /usr/share/seabios,qemu-system-x86_64)
+qemu-host:
+	qemu/host/build.sh
+.PHONY: qemu-host
 X86_DISPLAY ?= gtk
 X86_AUDIO ?= pa
 X86_RUN_DISK ?= $(CURDIR)/out/x86_64/run.qcow2
@@ -143,7 +150,7 @@ run-x86_64-vm: $(X86_IMG)
 	if [ -n "$(FRESH)" ] || [ ! -f $(X86_RUN_DISK) ] || [ $(X86_IMG) -nt $(X86_RUN_DISK) ]; then \
 	  qemu-img create -q -f qcow2 -F raw -b $(X86_IMG) $(X86_RUN_DISK); fi
 	test -f out/x86_64/vars.fd || cp $(OVMF_VARS) out/x86_64/vars.fd
-	qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 2048 \
+	$(X86_QEMU) -enable-kvm -cpu host -smp 2 -m 2048 \
 	  -drive if=pflash,format=raw,readonly=on,file=$(OVMF) \
 	  -drive if=pflash,format=raw,file=out/x86_64/vars.fd \
 	  -drive if=none,id=hd0,format=qcow2,file=$(X86_RUN_DISK) -device virtio-blk-pci,drive=hd0 \
@@ -219,7 +226,7 @@ programs: $(filter unixlib,$(MAKECMDGOALS))
 
 check: all
 	@echo "== scripts parse"
-	@for s in bin/rol-run tests/run.sh rom/fetch.sh harddisc/fetch.sh harddisc/combine.sh basicvfp/fetch.sh unixlib/build.sh qemu/build.sh; do bash -n $$s || exit 1; done
+	@for s in bin/rol-run tests/run.sh rom/fetch.sh harddisc/fetch.sh harddisc/combine.sh basicvfp/fetch.sh unixlib/build.sh qemu/build.sh qemu/host/build.sh; do bash -n $$s || exit 1; done
 	@echo "== tests in RISC OS for Linux"
 	tests/run.sh
 

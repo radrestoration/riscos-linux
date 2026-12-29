@@ -135,6 +135,9 @@ The licence texts are in `licences/` and on each image's FAT partition.
   published), `make run-x86_64` (it boots the GCC-built ROM from riscos-source's
   `make full-image`; `make run-x86_64-legacy` boots the ROM in the image, RISC OS
   Open's DDE-built one).
+  `make qemu-host` builds the host's QEMU with the fixes in `qemu/host` (the GTK
+  window showed RISC OS's pointer with red and blue swapped), and
+  `make run-x86_64` then uses it.
 - **RISC OS modules, QEMU, tests:** `make RCD_DIR=...` (needs
   [riscos-crossdev](https://github.com/adyoull/riscos-crossdev)); see `TESTBED.md`.
 - **RISC OS 5.31:** the `riscos-5.31-source` branch, built as the Linux port's
