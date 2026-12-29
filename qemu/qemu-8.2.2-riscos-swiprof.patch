@@ -1,0 +1,115 @@
+diff --git a/include/qemu/qemu-plugin.h b/include/qemu/qemu-plugin.h
+index 4daab6ef..2026ea7a 100644
+--- a/include/qemu/qemu-plugin.h
++++ b/include/qemu/qemu-plugin.h
+@@ -656,6 +656,23 @@ int qemu_plugin_n_max_vcpus(void);
+ QEMU_PLUGIN_API
+ void qemu_plugin_outs(const char *string);
+ 
++/**
++ * qemu_plugin_riscos_swi() - RISC OS for Linux: the last RISC OS SWI
++ * @swi: if not NULL, its number (OS_CallASWI and OS_CallASWIR12 resolved)
++ * @regs: if not NULL, 6 words: r0-r3, r9 and r13 on entry
++ *
++ * Returns a count that goes up by one for each RISC OS SWI.
++ */
++QEMU_PLUGIN_API
++uint32_t qemu_plugin_riscos_swi(uint32_t *swi, uint32_t *regs);
++
++/**
++ * qemu_plugin_riscos_sp() - RISC OS for Linux: r13 now (only up to date
++ * at the start of a translated block)
++ */
++QEMU_PLUGIN_API
++uint32_t qemu_plugin_riscos_sp(void);
++
+ /**
+  * qemu_plugin_bool_parse() - parses a boolean argument in the form of
+  * "<argname>=[on|yes|true|off|no|false]"
+diff --git a/linux-user/arm/cpu_loop.c b/linux-user/arm/cpu_loop.c
+index 4385f433..1331432f 100644
+--- a/linux-user/arm/cpu_loop.c
++++ b/linux-user/arm/cpu_loop.c
+@@ -1824,6 +1824,15 @@ static bool riscos_fast_swi(CPUARMState *env)
+  */
+ #include <ucontext.h>
+ #include "rx86host.h"
++#ifdef CONFIG_PLUGIN
++extern uint32_t qemu_riscos_swi_seq, qemu_riscos_swi_num, qemu_riscos_swi_regs[6];
++/* r13 now (plugins/api.c qemu_plugin_riscos_sp) */
++uint32_t qemu_riscos_cur_sp(void);
++uint32_t qemu_riscos_cur_sp(void)
++{
++    return thread_cpu ? cpu_env(thread_cpu)->regs[13] : 0;
++}
++#endif
+ 
+ uint32_t rx86_arm_reg(struct rx86_arm *a, int n)
+ {
+@@ -1926,6 +1935,17 @@ static bool riscos_host_swi(CPUARMState *env)
+         insn = env->regs[10];
+     }
+     riscos_swi_result_arm(env, insn);
++#ifdef CONFIG_PLUGIN
++    /* the SWI as RISC OS sees it (OS_CallASWI(R12) resolved), for TCG
++       plugins (qemu/swiprof): qemu_plugin_riscos_swi() */
++    qemu_riscos_swi_num = insn & 0xffffff;
++    for (int i = 0; i < 4; i++) {
++        qemu_riscos_swi_regs[i] = env->regs[i];
++    }
++    qemu_riscos_swi_regs[4] = env->regs[9];
++    qemu_riscos_swi_regs[5] = env->regs[13];
++    qemu_riscos_swi_seq++;
++#endif
+     switch (insn & 0xfdffff) {         /* X bit ignored */
+     case 0x5AF40:                      /* NativeSupport_PMPOp */
+         env->regs[0] = riscos_pmp_op(env);
+diff --git a/plugins/api.c b/plugins/api.c
+index 5521b0ad..f8d4b6fb 100644
+--- a/plugins/api.c
++++ b/plugins/api.c
+@@ -427,3 +427,31 @@ uint64_t qemu_plugin_entry_code(void)
+ #endif
+     return entry;
+ }
++
++/*
++ * RISC OS for Linux (qemu/swiprof): the last RISC OS SWI the SWI intercept
++ * saw (linux-user/arm/cpu_loop.c riscos_host_swi), OS_CallASWI(R12)
++ * resolved to the SWI it calls, and r0-r3, r9 and r13 on entry. Returns a
++ * count that goes up by one per SWI. qemu_plugin_riscos_sp: r13 now (at
++ * the start of a translated block, where the registers are up to date).
++ */
++uint32_t qemu_riscos_swi_seq, qemu_riscos_swi_num, qemu_riscos_swi_regs[6];
++uint32_t qemu_riscos_cur_sp(void);
++
++uint32_t qemu_plugin_riscos_swi(uint32_t *swi, uint32_t *regs)
++{
++    if (swi) {
++        *swi = qemu_riscos_swi_num;
++    }
++    if (regs) {
++        for (int i = 0; i < 6; i++) {
++            regs[i] = qemu_riscos_swi_regs[i];
++        }
++    }
++    return qemu_riscos_swi_seq;
++}
++
++uint32_t qemu_plugin_riscos_sp(void)
++{
++    return qemu_riscos_cur_sp();
++}
+diff --git a/plugins/qemu-plugins.symbols b/plugins/qemu-plugins.symbols
+index 71f6c905..b8100e66 100644
+--- a/plugins/qemu-plugins.symbols
++++ b/plugins/qemu-plugins.symbols
+@@ -36,6 +36,8 @@
+   qemu_plugin_register_vcpu_tb_exec_inline;
+   qemu_plugin_register_vcpu_tb_trans_cb;
+   qemu_plugin_reset;
++  qemu_plugin_riscos_sp;
++  qemu_plugin_riscos_swi;
+   qemu_plugin_start_code;
+   qemu_plugin_tb_get_insn;
+   qemu_plugin_tb_n_insns;
