@@ -121,13 +121,20 @@ out/bin/qemu-arm-riscos-static: $(wildcard qemu/*.patch) qemu/build.sh $(wildcar
 	STATIC=1 qemu/build.sh
 # The GCC-built ROM that run-x86_64 boots. make image-x86_64 brings it up to date when it is the one in the sibling
 # riscos-source checkout (not with GCC_ROM=FILE, or where there is no checkout). The image itself holds out/rom/RISCOS.IMG.
+# full-image redoes its resources and join every time, so it is run only when something in the tree is newer than the
+# ROM (a directory too, so that a deleted file counts; native/ holds the x86-64 modules, which are not in the ROM). A
+# change of compiler or of riscos-recipes' tools is not seen: make full-image there for that.
 GCC_TREE ?= $(abspath $(CURDIR)/../riscos-source)
 GCC_TREE_ROM := $(GCC_TREE)/build/gcc/RISCOS-gcc-full.IMG
 GCC_ROM ?= $(GCC_TREE_ROM)
 gcc-rom:
 ifeq ($(GCC_ROM),$(GCC_TREE_ROM))
 ifneq ($(wildcard $(GCC_TREE)/Unix/gccbuild/Makefile),)
-	$(MAKE) -C $(GCC_TREE)/Unix/gccbuild full-image TESTBED=$(CURDIR) $(if $(RCD_DIR),CROSSDEV=$(abspath $(RCD_DIR)))
+	@if [ -f $(GCC_TREE_ROM) ] && [ -z "$$(cd $(GCC_TREE) && find RiscOS mixed Unix/gccbuild -name native -prune -o -newer $(GCC_TREE_ROM) -print -quit)" ]; then \
+	  echo "GCC ROM is up to date: $(GCC_TREE_ROM)"; \
+	else \
+	  $(MAKE) -C $(GCC_TREE)/Unix/gccbuild full-image TESTBED=$(CURDIR) $(if $(RCD_DIR),CROSSDEV=$(abspath $(RCD_DIR))); \
+	fi
 endif
 endif
 # first of the image targets' prerequisites, so that it asks before anything is built
