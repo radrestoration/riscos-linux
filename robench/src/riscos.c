@@ -500,7 +500,8 @@ draw_common (uint32_t iters, int stroke)
 {
   uint32_t s = 8;
   int m[6] = { 1 << 16, 0, 0, 1 << 16, 0, 0 };
-  int capjoin[4] = { 0, 0, 0, 0 };
+  /* mitred joins, butt caps; a mitre limit below 1.0 (&10000) is an error */
+  int capjoin[4] = { 0, 4 << 16, 0, 0 };
   int margin = 120 << g_xeig;
   for (uint32_t it = 0; it < iters; it++)
     for (int i = 0; i < 50; i++)
