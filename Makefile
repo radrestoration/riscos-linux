@@ -3,6 +3,8 @@
 #
 #   make             everything below except check
 #   make qemu        out/bin/qemu-arm-riscos (QEMU 8.2.2 + the port's changes)
+#   make profile     out/bin/qemu-arm-riscos-prof and swiprof.so: the SWI
+#                    profiler (qemu/swiprof/README.md; not part of all)
 #   make modules     out/modules/VFPSupport,ffa and ARMEABISupport,ffa
 #   make rom         out/rom/RISCOS.IMG (downloaded, checked by sha256)
 #   make tools       out/bin/rol-kvm (the headless screen) and TBShot,ffc
@@ -50,6 +52,10 @@ all: qemu modules rom tools programs
 qemu: out/bin/qemu-arm-riscos
 out/bin/qemu-arm-riscos:
 	qemu/build.sh
+
+profile: out/bin/qemu-arm-riscos-prof
+out/bin/qemu-arm-riscos-prof: qemu/swiprof/swiprof.c qemu/qemu-8.2.2-riscos-swiprof.patch
+	PROFILE=1 qemu/build.sh
 
 modules:
 	$(MAKE) -C modules OUT=$(CURDIR)/out/modules
@@ -236,4 +242,4 @@ clean:
 distclean: clean
 	@for p in out $(filter-out dl/README.md,$(wildcard dl/*)); do [ -e $$p ] && { du -sh $$p; rm -rf $$p; }; done; true
 
-.PHONY: all qemu modules rom tools unixlib harddisc harddisc-full basicvfp programs check image clean distclean
+.PHONY: all qemu profile modules rom tools unixlib harddisc harddisc-full basicvfp programs check image clean distclean
