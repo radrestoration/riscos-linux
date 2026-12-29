@@ -141,12 +141,17 @@ endif
 sudo-first:
 	@images/sudo-first.sh $$PPID
 .PHONY: gcc-rom sudo-first
+# riscos-source's C ports that can stand in for ROM modules (images/cports.sh says which; CPORTS= for none)
+cports:
+	CPORTS_TREE=$(GCC_TREE) $(if $(RCD_DIR),RCD_DIR=$(abspath $(RCD_DIR))) images/cports.sh out/cports
+.PHONY: cports
 image-x86_64: sudo-first gcc-rom out/bin/qemu-arm-riscos-static out/rom/RISCOS.IMG $(HD_TARGET)
 	$(MAKE) fe ARCH=x86_64
 	$(MAKE) modules
 	mkdir -p out/pirom
 	$(MAKE) basicvfp
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
+	$(MAKE) cports
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh
 # Only the hard disc, in the image already made (after changing the disc: a layer, harddisc/x86-apps): the
 # image's root file system is unpacked in a scratch directory under out/x86_64/build, its HardDisc4 replaced and the
@@ -155,6 +160,7 @@ image-x86_64-disc: sudo-first $(HD_TARGET)
 	$(MAKE) modules
 	$(MAKE) basicvfp
 	$(MAKE) -C x86native RCD_DIR=$(RCD_DIR) out/x86run,ff8
+	$(MAKE) cports
 	OUTIMG=$(X86_IMG) HARDDISC=$(CURDIR)/$(HD_DIR) images/mkimage-x86_64.sh --disc
 .PHONY: image-x86_64-disc
 # X86_DISPLAY=none X86_AUDIO=none: a VM with no window or sound (a check of the image or a ROM from a script: timeout 120 make run-x86_64 ...)

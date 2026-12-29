@@ -234,6 +234,11 @@ harddisc_into () {
   cp "$TOP/licences/Apache-2.0" "$tb/SoundControl-Licence,fff"
   cp "$TOP/licences/RISCOS-Open-BSD-3-Clause" "$tb/WindowScroll-Licence,fff"
   cp "$TOP/modules/LinuxAudio/rool-sharedsound/LICENSE" "$tb/SharedSound-Licence,fff"
+  # riscos-source's C ports (make cports), which TestBed,feb loads over the ROM's modules
+  rm -rf "$hd/TestBed/CModules"
+  for m in "$TOP"/out/cports/*,ffa; do
+    if [ -f "$m" ]; then mkdir -p "$hd/TestBed/CModules"; cp "$m" "$hd/TestBed/CModules/"; fi
+  done
   mkdir -p "$hd/Apps"; cp -a "$TOP/robench/app/!ROBench" "$hd/Apps/"; mkdir -p "$hd/Apps/!ROBench/Results"
   cp "$TOP/harddisc/extras/Choices/Boot/PreDesk/TestBed,feb" "$hd/!Boot/Choices/Boot/PreDesk/TestBed,feb"
 }
