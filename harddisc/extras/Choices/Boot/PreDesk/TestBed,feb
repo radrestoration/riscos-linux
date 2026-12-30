@@ -65,6 +65,7 @@ X RMEnsure LinuxCodec 0 RMLoad <IXFS$HardDisc4>.TestBed.Codec.LinuxCodec
 X If "<ROL$VideoCore>"<>"0" Then IfThere IXFS:$.dev.vchiq Then Obey <IXFS$HardDisc4>.TestBed.Codec.LoadVC
 | the C ports of ROM modules from riscos-source, in place of the ROM's,
 | where the image has them (images/cports.sh: the x86-64 image)
+X IfThere <IXFS$HardDisc4>.TestBed.CModules.FontManager Then RMLoad <IXFS$HardDisc4>.TestBed.CModules.FontManager
 X IfThere <IXFS$HardDisc4>.TestBed.CModules.ColourTrans Then RMLoad <IXFS$HardDisc4>.TestBed.CModules.ColourTrans
 X IfThere <IXFS$HardDisc4>.TestBed.CModules.Draw Then RMLoad <IXFS$HardDisc4>.TestBed.CModules.Draw
 X IfThere <IXFS$HardDisc4>.TestBed.CModules.ShareFS Then RMLoad <IXFS$HardDisc4>.TestBed.CModules.ShareFS

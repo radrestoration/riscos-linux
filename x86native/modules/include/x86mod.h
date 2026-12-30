@@ -35,6 +35,8 @@
 typedef struct { uint32_t errnum; char errmess[252]; } _kernel_oserror;
 typedef struct { int32_t r[10]; } _kernel_swi_regs;
 
+/* the OS_DynamicArea handler of a module with "area_handler" in its description (mkx86mod.py) */
+extern uint32_t x86mod_area_handler;
 /* what SWI_Call returns for a SWI it hasn't got */
 #define X86MOD_BAD_SWI ((_kernel_oserror *) (uintptr_t) -1)
 

@@ -9,20 +9,20 @@
 #   CPORTS        which ones (default all below); empty for none
 #   RCD_DIR       riscos-crossdev, if it is not beside the trees
 #
-# Draw and ColourTrans are x86-64 modules, so this is for the x86-64 image only. The Font Manager's C is not
-# listed: so far it only answers its own test SWI chunk (FontNative), and cannot replace the ROM's.
+# The Font Manager, Draw and ColourTrans are x86-64 modules, so this is for the x86-64 image only.
 #
 # Copyright (c) 2026 Rad Restoration. MIT licence (see LICENSE).
 set -eu
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:?usage: cports.sh OUTDIR}
 TREE=${CPORTS_TREE:-$TOP/../riscos-source}
-CPORTS=${CPORTS-"ColourTrans Draw ShareFS"}
+CPORTS=${CPORTS-"FontManager ColourTrans Draw ShareFS"}
 mkdir -p "$OUT"
 rm -f "$OUT"/*,ffa		# (one no longer asked for must not stay)
 
 for name in $CPORTS; do
   case $name in
+    FontManager) dir=RiscOS/Sources/Video/Render/Fonts/FontManager/native target=out/FontManager,ffa ;;
     ColourTrans) dir=RiscOS/Sources/Video/Render/Colours/native target=out/ColourTrans,ffa ;;
     Draw)        dir=RiscOS/Sources/Video/Render/DrawMod/native target=out/Draw,ffa ;;
     ShareFS)     dir=RiscOS/Sources/Networking/AUN/Access/ShareFS target=out/ShareFS,ffa ;;

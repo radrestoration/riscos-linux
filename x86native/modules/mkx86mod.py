@@ -18,6 +18,9 @@ The description (JSON):
   vectors      the vector numbers to claim (OS_Claim) once the module is initialised and release (OS_Release)
                before it is finalised, e.g. [34] for ColourV.  Each goes to Mod_Vector (see x86mod.h):
                return 0 to claim the call, 1 to pass it on, or an error block to claim it with an error.
+  area_handler the SWI number that resizes a dynamic area of the module's own (as Font_ChangeArea: R1 = the new
+               size, or -1 to ask for R2 = the smallest it can be).  The shim then has the OS_DynamicArea handler
+               that calls it, whose address is in x86mod_area_handler for the module to give to OS_DynamicArea.
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
 """
 import argparse, json, os, struct, subprocess, sys, tempfile
@@ -61,7 +64,8 @@ def main():
     cmds = sp.get('commands', [])
     services = [int(str(x), 0) for x in sp.get('services', [])]
     vectors = [int(str(x), 0) for x in sp.get('vectors', [])]
-    help_ = f"{title}\\t{sp.get('version', '0.01')} ({sp.get('date', '')})"
+    areaswi = int(str(sp.get('area_handler', 0)), 0)
+    help_ = f"{title}\t{sp.get('version', '0.01')} ({sp.get('date', '')})"
     span, elen = elf_span(a.elf)
     dasize = span + 0x40000                      # the image, then 256K for the stack and the gate
     L = []
@@ -240,6 +244,48 @@ vpass:
         for v in vectors:
             w(f'vec_{v}:')
             w(f'        VENTRY {v}')
+    if areaswi:
+        # OS_DynamicArea's handler: r0 = 0 PreGrow, 1 PostGrow (r4 = new size), 2 PreShrink (r3 = bytes to go,
+        # r4 = size, r5 = page size; r3 out: what may go), 3 PostShrink
+        xswi = areaswi | 0x20000
+        w(f"""
+area_handler:
+        cmp     r0, #1
+        beq     area_postgrow
+        cmp     r0, #2
+        beq     area_preshrink
+        msr     cpsr_f, #0
+        bx      lr
+area_postgrow:
+        stmfd   sp!, {{r0-r2, lr}}
+        mov     r1, r4
+        swi     {xswi:#x}
+        ldmfd   sp!, {{r0-r2, lr}}
+        msr     cpsr_f, #0
+        bx      lr
+area_preshrink:
+        stmfd   sp!, {{r0-r2, lr}}
+        mvn     r1, #0                  @ how small can it be?
+        mov     r2, #0
+        swi     {xswi:#x}
+        subs    r0, r4, r2
+        movlo   r0, #0
+        cmp     r3, r0
+        movhi   r3, r0
+        sub     r0, r5, #1
+        bic     r3, r3, r0              @ whole pages
+        sub     r1, r4, r3
+        swi     {xswi:#x}
+        ldmfd   sp!, {{r0-r2, lr}}
+        msr     cpsr_f, #0
+        bx      lr
+""")
+    handler = unhandler = ''
+    if areaswi:     # the handler's address goes to the x86 code in r9, which must be given back afterwards
+        handler = ('        ldr     r3, [sp, #36]\n        str     r3, [r9, #28]           @ keep the r9 we were given\n'
+                   '        adr     r3, area_handler\n        str     r3, [sp, #36]           @ to the x86 code as r9\n')
+        unhandler = ('        ldr     r1, [sp, #48]\n        ldr     r1, [r1]\n        ldr     r1, [r1, #28]\n'
+                     '        str     r1, [sp, #36]\n')
     claim = ''.join(f'        mov     r0, #{v}\n        adrl    r1, vec_{v}\n        ldr     r2, [sp, #48]\n        swi     0x2001f                 @ OS_Claim\n        bvs     claim_failed\n' for v in vectors)
     release = ''.join(f'        mov     r0, #{v}\n        adrl    r1, vec_{v}\n        ldr     r2, [sp, #48]\n        swi     0x20020                 @ OS_Release\n' for v in vectors)
     w(f'''
@@ -290,7 +336,7 @@ mod_init:
         str     r0, [r9, #0]
         str     r1, [r9, #4]
         str     r2, [r9, #8]
-        mov     r10, r1                 @ the x86 initialisation: reason 0, the registers on the stack
+{handler}        mov     r10, r1                 @ the x86 initialisation: reason 0, the registers on the stack
         mov     r11, r0
         mov     r0, #0
         mov     r1, sp
@@ -298,7 +344,7 @@ mod_init:
         mov     r3, #0
         ldr     r9, [r9, #8]
         swi     0x5af45
-        movs    r4, r0
+{unhandler}        movs    r4, r0
         bne     init_err_x86
 {claim}        ldmfd   sp!, {{r0-r12, lr}}
         msr     cpsr_f, #0

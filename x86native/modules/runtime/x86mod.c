@@ -4,6 +4,7 @@
 #include "x86mod.h"
 
 struct rox_gate *rox_gate;
+uint32_t x86mod_area_handler;
 
 /* the handlers a module leaves out */
 __attribute__ ((weak)) _kernel_oserror *
@@ -68,6 +69,7 @@ x86mod_entry (uint32_t reason, uint32_t *regs, uint32_t unused1, uint32_t unused
   switch (reason)
     {
     case X86MOD_INIT:
+      x86mod_area_handler = regs[9];	/* (only meaningful with "area_handler" in the description) */
       e = Mod_Init ((const char *) (uintptr_t) regs[10], (int) regs[11], pw);
       break;
     case X86MOD_FINAL:
