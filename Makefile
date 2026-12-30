@@ -31,7 +31,7 @@ ifeq ($(origin RCD_DIR),undefined)
     RCD_DIR := /opt/riscos-crossdev
   else ifneq ($(wildcard $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../riscos-crossdev/riscos.mk)),)
     RCD_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../riscos-crossdev)
-  else ifneq ($(filter-out qemu-host run-x86_64 run-x86_64-legacy run-x86_64-gcc run-x86_64-vm clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,x),)
+  else ifneq ($(filter-out qemu-host run-x86_64 run-x86_64-legacy run-x86_64-vm clean,$(MAKECMDGOALS))$(if $(MAKECMDGOALS),,x),)
     $(error riscos-crossdev not found: tried /opt/riscos-crossdev and ../riscos-crossdev; set RCD_DIR=...)
   endif
 endif
@@ -198,7 +198,6 @@ run-x86_64-vm: $(X86_IMG)
 run-x86_64:
 	@test -n "$(RUN_ROM)" || test -f $(GCC_ROM) || { echo "no GCC ROM at $(GCC_ROM): make full-image in riscos-source/Unix/gccbuild, set GCC_ROM=FILE, or use make run-x86_64-legacy"; exit 1; }
 	$(MAKE) run-x86_64-vm RUN_ROM=$(or $(RUN_ROM),$(GCC_ROM))
-run-x86_64-gcc: run-x86_64
 run-x86_64-legacy:
 	$(MAKE) run-x86_64-vm RUN_ROM=
 # the stick image (dd it to a stick, boot it, run riscos-install in a Linux shell to put it on a disk): the image that
@@ -211,7 +210,7 @@ image-usb:
 # remove what the x86-64 build and tests leave behind (x86native/clean.sh says what first): make clean-x86 [WHAT=...]
 clean-x86:
 	x86native/clean.sh --do $(WHAT)
-.PHONY: image-x86_64 run-x86_64 run-x86_64-vm run-x86_64-legacy run-x86_64-gcc clean-x86 image-usb
+.PHONY: image-x86_64 run-x86_64 run-x86_64-vm run-x86_64-legacy clean-x86 image-usb
 
 out/bin/rol-kvm-aarch64: tools/rol-kvm.c
 	mkdir -p out/bin
@@ -277,3 +276,12 @@ distclean: clean
 	@for p in out $(filter-out dl/README.md,$(wildcard dl/*)); do [ -e $$p ] && { du -sh $$p; rm -rf $$p; }; done; true
 
 .PHONY: all qemu profile modules rom tools unixlib harddisc harddisc-full basicvfp programs check image clean distclean
+
+# The targets typed by hand; the rest are steps of these.
+help:
+	@echo "make image-x86_64        build the x86-64 image (make image-x86_64-disc: only its hard disc)"
+	@echo "make run-x86_64          boot it in a VM, with the GCC-built ROM (-legacy: the image's ROM)"
+	@echo "make image-usb           the image for a USB stick"
+	@echo "make                     the ARM testbed (make check: its tests)"
+	@echo "make clean               remove what was built (distclean: the downloads too)"
+.PHONY: help
