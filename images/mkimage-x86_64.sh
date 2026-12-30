@@ -227,7 +227,7 @@ harddisc_into () {
   # (riscos-harddisc's postinst moves it out of PreDesk and brings it up to
   # date): what the Pi image has in HardDisc4.TestBed (same files, by checksum)
   tb=$hd/TestBed/Modules; mkdir -p "$tb"
-  for m in VFPSupport SoundControl WindowScroll BASICVFP SharedSound Resolver; do cp "$MODOUT/$m,ffa" "$tb/"; done
+  for m in NativeSupport VFPSupport SoundControl WindowScroll BASICVFP SharedSound Resolver; do cp "$MODOUT/$m,ffa" "$tb/"; done
   # the loader for x86-64 programs: in !Boot.Library; TestBed,feb sets the &FE6 run type to it at start-up
   mkdir -p "$hd/!Boot/Library"; cp "$X86RUN" "$hd/!Boot/Library/x86run,ff8"      # (!Boot.Library: on Library$Path, so it is also a command)
   cp "$RCD_DIR/toolchain/env/bin/arm-riscos-gnueabihf-sul" "$tb/SharedULib,ffa"

@@ -24,7 +24,7 @@ module_start:
 	.word	flags - module_start
 
 title:	.asciz	"NativeSupport"
-help:	.asciz	"NativeSupport\t0.57 (27 Dec 2026) RISC OS for Linux, native"
+help:	.asciz	"NativeSupport\t0.58 (30 Dec 2026) RISC OS for Linux, native"
 	.align	2
 commands:
 	.asciz	"NativeSupport"
@@ -49,6 +49,8 @@ swi_names:
 @ for a module: this handler sees one only from Thumb code or with
 @ NativeSupport not active (RISC OS under QEMU answers them in QEMU itself).
 swi_handler:
+	cmp	r11, #10			@ CallForEach
+	beq	call_for_each
 	adr	r0, swi_err
 	mov	r12, #0x80000000
 	cmp	r12, #1				@ V set
@@ -57,6 +59,28 @@ swi_err:
 	.word	0x823803
 	.asciz	"NativeSupport isn't active, or the SWI came from Thumb code"
 	.align	2
+
+@ NativeSupport_CallForEach (&5AF4A): a stopgap for the x86-64 C modules, which can only reach ARM code through a
+@ SWI, and have to call a caller's ARM routine once for each entry of a table (ColourTrans's transfer functions).
+@ In: r0 -> words, r1 = how many, r2 = the routine, r3 = its r12.  Each word goes to the routine in r0 and is
+@ replaced by what it leaves there.  r0-r9 preserved.  Works whether or not NativeSupport is otherwise active.
+call_for_each:
+	stmfd	sp!, {r0-r9, lr}
+	mov	r4, r0
+	mov	r5, r1
+	mov	r6, r2
+	mov	r7, r3
+	cmp	r5, #0
+	beq	2f
+1:	ldr	r0, [r4]
+	mov	r12, r7
+	blx	r6
+	str	r0, [r4], #4
+	subs	r5, r5, #1
+	bne	1b
+2:	ldmfd	sp!, {r0-r9, lr}
+	msr	APSR_nzcvq, #0			@ V clear
+	mov	pc, lr
 
 @ Service calls (RISC OS 4 style table): Service_ValidateAddress (&6D: low
 @ dynamic areas, osmemory.c), Service_DynamicAreaCreate (&90)
