@@ -1,0 +1,40 @@
+#!/bin/sh
+# riscos-prune-modules RELEASE [MODDIR]: removes the drivers a RISC OS machine has no use for from the kernel RELEASE's
+# modules (default /lib/modules/RELEASE), and runs depmod again. Run for each kernel as it is installed
+# (kernel-postinst), so an upgrade is pruned too.
+#
+# Removed: video capture, webcams and TV (drivers/media), USB gadget, industrial I/O, InfiniBand, CAN, ISDN, ATM,
+# data acquisition (comedi) and cluster file systems. A module among these that one outside them needs (by modules.dep
+# or modules.softdep) stays: the graphics drivers need cec and rc-core from drivers/media, for one. Network cards,
+# Ethernet and Wi-Fi, are all kept.
+#
+# Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
+set -eu
+rel=${1:?usage: riscos-prune-modules RELEASE [MODDIR]}
+moddir=${2:-/lib/modules/$rel}
+[ -f "$moddir/modules.dep" ] || { echo "riscos-prune-modules: no $moddir/modules.dep (depmod $rel?)" >&2; exit 1; }
+unused='^kernel/(drivers/(media|staging/media|usb/gadget|usb/atm|iio|infiniband|comedi|isdn|atm|net/can)|net/(can|atm|ceph)|fs/(ceph|gfs2|ocfs2|dlm|afs|coda|orangefs))/'
+
+softdep=$moddir/modules.softdep
+[ -f "$softdep" ] || softdep=/dev/null
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+# the modules to remove: those in the unused directories that no module outside them needs, directly or not
+awk -v unused="$unused" '
+  function name(p) { sub(/.*\//, "", p); sub(/\.ko.*$/, "", p); gsub(/-/, "_", p); return p }
+  function need(m,   a, k, j) { if (m in keep) return; keep[m] = 1; k = split(deps[m], a, " "); for (j = 1; j <= k; j++) need(a[j]) }
+  FILENAME ~ /modules\.dep$/ { m = $1; sub(/:$/, "", m); order[++n] = m; path[name(m)] = m
+    for (i = 2; i <= NF; i++) deps[m] = deps[m] " " $i; next }
+  $1 == "softdep" { x = $2; gsub(/-/, "_", x); if (x in path) for (i = 3; i <= NF; i++) { y = $i; gsub(/-/, "_", y)
+    if (y in path) deps[path[x]] = deps[path[x]] " " path[y] } }
+  END { for (i = 1; i <= n; i++) if (order[i] !~ unused) need(order[i])
+        for (i = 1; i <= n; i++) if (!(order[i] in keep)) print order[i] }
+' "$moddir/modules.dep" "$softdep" > "$list"
+count=0
+while read -r m; do rm -f "$moddir/$m"; count=$((count + 1)); done < "$list"
+[ "$count" -eq 0 ] && exit 0
+find "$moddir/kernel" -type d -empty -delete
+# (MODDIR is BASE/lib/modules/RELEASE)
+base=${moddir%/lib/modules/$rel}
+depmod -b "${base:-/}" "$rel"
+echo "riscos-prune-modules: $count modules removed from $rel" >&2

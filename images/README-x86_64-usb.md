@@ -47,8 +47,11 @@ Remove the stick and restart. `riscos-install --help` has options that ask nothi
 
 ## What is in the image, and how it differs from the other images
 
-* Debian 13's kernel (`linux-image-amd64`), with all its modules and firmware (Intel, AMD, Realtek, Atheros, Broadcom,
-  MediaTek Wi-Fi, graphics and sound firmware: about 750 MB of it). No udev: `rol-modd` loads the module the kernel's
+* Debian 13's kernel (`linux-image-amd64`) and the PC firmware (Intel, AMD, Realtek, Atheros, Broadcom, MediaTek
+  Wi-Fi, graphics and sound firmware: about 470 MB of it; not the Qualcomm and TI firmware for ARM systems on a chip).
+  Drivers a RISC OS machine has no use for are removed as each kernel is installed (`riscos-prune-modules`): video
+  capture, webcams and TV, USB gadget, industrial I/O, InfiniBand, CAN, ISDN, ATM, data acquisition and cluster file
+  systems, except where another driver needs one. Ethernet and Wi-Fi drivers are all there. No udev: `rol-modd` loads the module the kernel's
   `modules.alias` names for each device, at the start and as devices are plugged in, as on the other images.
 * The initramfs is `riscos-initramfs` (images/riscos-initramfs): busybox, `rol-modd`, the storage and file system modules, and
   a script that finds the root file system by its UUID. Debian's own initramfs-tools needs udev, which these images do

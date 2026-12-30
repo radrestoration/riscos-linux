@@ -1,6 +1,8 @@
 #!/bin/sh
-# /etc/kernel/postinst.d/zz-riscos-initramfs: the initramfs of a kernel that has just been installed
+# /etc/kernel/postinst.d/zz-riscos-initramfs: a kernel that has just been installed: the drivers not wanted here are
+# removed (riscos-prune-modules), and its initramfs is made
 version=$1
 [ -n "$version" ] || exit 0
 [ -d "/lib/modules/$version" ] || exit 0
+/usr/sbin/riscos-prune-modules "$version" || exit 1
 exec /usr/sbin/riscos-mkinitramfs "$version" "/boot/initrd.img-$version"

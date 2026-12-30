@@ -3,7 +3,7 @@
 # UEFI from USB, SATA, NVMe or virtio. Partition 1 (FAT32) holds GRUB's EFI
 # programs; partition 2 is the root file system (ext4): Debian 13 (trixie)
 # slim for amd64, the official build (debuerreotype), with Debian's kernel
-# (all its drivers, as modules, with an initramfs and the firmware) and RISC
+# (its drivers as modules, less those of no use here, with an initramfs and the PC firmware) and RISC
 # OS on Linux's packages from riscos-rolpkg installed as on the Pi image
 # (riscos-rom, riscos-support, riscos-harddisc), so that Configure, Updates
 # works. The same image is what `make run-x86_64` and the tests boot, what is
@@ -73,7 +73,7 @@ assemble_image () {
 }
 
 
-# Debian's own kernel, all of it: its drivers are modules (rol-modd loads what the hardware asks for), an initramfs finds the
+# Debian's own kernel: its drivers are modules, pruned by riscos-prune-modules (rol-modd loads what the hardware asks for), an initramfs finds the
 # root file system by UUID, and GRUB, for BIOS and UEFI, starts it. Run in the chroot, with the root tree at $R.
 debian_kernel () {
   # /boot/vmlinuz and /boot/initrd.img follow the newest kernel (so the one grub.cfg never changes)
@@ -84,12 +84,13 @@ debian_kernel () {
   mkdir -p "$ip/DEBIAN" "$ip/usr/sbin" "$ip/usr/share/riscos/initramfs" "$ip/etc/kernel/postinst.d" "$ip/etc/kernel/postrm.d" "$R/tmp/rol"
   ri=$TOP/images/riscos-initramfs
   install -m755 "$ri/riscos-mkinitramfs" "$ip/usr/sbin/riscos-mkinitramfs"
+  install -m755 "$ri/riscos-prune-modules" "$ip/usr/sbin/riscos-prune-modules"
   install -m755 "$ri/init" "$ip/usr/share/riscos/initramfs/init"
   install -m755 "$ri/kernel-postinst" "$ip/etc/kernel/postinst.d/zz-riscos-initramfs"
   install -m755 "$ri/kernel-postrm" "$ip/etc/kernel/postrm.d/zz-riscos-initramfs"
   cat > "$ip/DEBIAN/control" <<CTL
 Package: riscos-initramfs
-Version: 1.0.0001-1
+Version: 1.0.0002-1
 Architecture: all
 Maintainer: RISC OS on Linux <contact@radrestoration.com>
 Section: kernel
@@ -101,22 +102,23 @@ Conflicts: initramfs-tools, initramfs-tools-core, dracut
 Description: initramfs for the RISC OS on Linux images (no udev)
  Makes the initramfs of each kernel as it is installed: busybox, rol-modd (which loads the drivers the hardware asks
  for, as it does after the boot), the modules a machine needs to find its root file system, and an init that
- finds it by UUID. Debian's initramfs-tools needs udev, which these images don't have.
+ finds it by UUID. Debian's initramfs-tools needs udev, which these images don't have. Also removes, from each kernel,
+ the drivers a RISC OS machine has no use for (riscos-prune-modules).
 CTL
-  dpkg-deb --root-owner-group -Zxz --build "$ip" "$R/tmp/rol/riscos-initramfs_1.0.0001-1_all.deb" >/dev/null
+  dpkg-deb --root-owner-group -Zxz --build "$ip" "$R/tmp/rol/riscos-initramfs_1.0.0002-1_all.deb" >/dev/null
   rm -rf "$ip"
-  in_root $APT install zstd /tmp/rol/riscos-initramfs_1.0.0001-1_all.deb
+  in_root $APT install zstd /tmp/rol/riscos-initramfs_1.0.0002-1_all.deb
   in_root $APT install linux-image-amd64 e2fsprogs kmod
   # riscos-support pins out three firmware packages (nvidia, intel-graphics, intel-misc: no driver in the Pi kernels). The
   # Debian kernel has those drivers (i915, nouveau, ...), so the pin goes: emptied, not deleted (riscos-support's postinst
   # writes it only if it is missing), and the three are marked manually installed below (rol-info purges the automatic ones
   # while the file exists)
   : > "$R/etc/apt/preferences.d/riscos-firmware"
-  # firmware, the broad set (a name that isn't in this release is said and skipped, not fatal)
+  # firmware, the broad set for PCs: not firmware-qcom-soc or firmware-ti-connectivity, for ARM systems on a chip (a name that isn't in this release is said and skipped, not fatal)
   for fw in firmware-linux firmware-iwlwifi firmware-realtek firmware-atheros firmware-ath9k-htc firmware-carl9170 \
             firmware-mediatek firmware-brcm80211 firmware-misc-nonfree firmware-amd-graphics firmware-intel-graphics \
             firmware-intel-misc firmware-intel-sound firmware-sof-signed firmware-nvidia-graphics firmware-bnx2 \
-            firmware-bnx2x firmware-libertas firmware-qcom-soc firmware-ti-connectivity; do
+            firmware-bnx2x firmware-libertas; do
     in_root $APT install "$fw" || echo "mkimage: no package $fw here: skipped" >&2
   done
   in_root apt-mark manual firmware-nvidia-graphics firmware-intel-graphics firmware-intel-misc
@@ -321,6 +323,9 @@ if [ "${1:-}" = --root ]; then
   in_root $APT update
   debian_kernel
   rm -rf "$R/var/lib/apt/lists/"* "$R/tmp/rol" "$R/var/lib/riscos/apt-again"
+  # apt's two cache files (~90 MB, rebuilt from the lists): not kept, here or on the running system
+  printf 'Dir::Cache::pkgcache "";\nDir::Cache::srcpkgcache "";\n' > "$R/etc/apt/apt.conf.d/50riscos-nocache"
+  rm -f "$R/var/cache/apt/"*.bin
   rm -f "$R/etc/resolv.conf"; mv "$R/etc/resolv.conf.image" "$R/etc/resolv.conf"; rm -f "$R/etc/resolv.conf.host"
   rm -f "$R/etc/apt/apt.conf.d/99riscos-keep"; mv "$R/etc/apt/apt.conf.d/docker-clean.off" "$R/etc/apt/apt.conf.d/docker-clean" 2>/dev/null || true
   umount -l "$R/var/cache/apt/archives"; umount -l "$R/dev"; umount -l "$R/proc"
