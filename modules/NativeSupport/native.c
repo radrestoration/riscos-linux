@@ -77,6 +77,10 @@
 
    Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE). */
 #include "cmodule.h"
+
+/* RISC OS's SWIs; from a trap's handler, with no interrupt taken during
+   them (modes.c) */
+static oserror *ns_swix (unsigned swi, regs *r);
 typedef unsigned char uint8_t;
 
 /* NativeSupport's SWI chunk (allocated by RISC OS Open, 7 Nov 2026; until
@@ -101,6 +105,7 @@ typedef unsigned char uint8_t;
 #define SYSHEAP_BASE		0x20C00000u
 
 /* struct vcpu (the port's HAL h/header): its address is the TLS value */
+#define VCPU_IRQ_PENDING	12	/* byte: an interrupt waiting (I was set) */
 #define VCPU_CPSR		13	/* byte: mode, I, F */
 #define VCPU_DFAR		88
 
@@ -153,6 +158,7 @@ static struct
   int psr_ok, lur_ok, abtdump_ok, daaddr_ok;		/* the ROM's routines are where expected */
   struct ksigaction old_ill, old_segv, old_bus;
   unsigned midr;
+  unsigned isar5;		/* (0.59) ID_ISAR5 from HWCAP2 */
   unsigned last_dfar, last_dfsr;
   unsigned last_ifar, last_ifsr;	/* (0.50) only what was written to them */
   unsigned sctlr;
@@ -178,6 +184,7 @@ static struct
    inlines across them). Each says at its top what it is for. scan.c and
    sites.c (and privform.c) are also built into tools/nsscan, which runs the scanner over
    programs and modules on the build machine. */
+#define swix_regs ns_swix
 #include "sys.c"
 #include "sites.c"
 #include "scan.c"
