@@ -8,3 +8,4 @@ paint         # RISC OS Open's !Paint
 netsurf       # NetSurf
 mesalibs      # riscos-mesa's !MesaLibs (ARM), which Strada needs
 strada        # Strada web browser (the ARM release, in Apps)
+gtkdemo       # !GTKDemo, a small GTK 3 program
