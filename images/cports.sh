@@ -23,11 +23,15 @@ rm -f "$OUT"/*,ffa		# (one no longer asked for must not stay)
 
 for name in $CPORTS; do
   case $name in
-    FontManager) dir=RiscOS/Sources/Video/Render/Fonts/FontManager/native target=out/FontManager,ffa ;;
-    ColourTrans) dir=RiscOS/Sources/Video/Render/Colours/native target=out/ColourTrans,ffa ;;
-    Draw)        dir=RiscOS/Sources/Video/Render/DrawMod/native target=out/Draw,ffa ;;
+    FontManager) dir=RiscOS/Sources/Video/Render/Fonts/FontManagerC target=out/FontManager,ffa ;;
+    ColourTrans) dir=RiscOS/Sources/Video/Render/ColoursC target=out/ColourTrans,ffa ;;
+    Draw)        dir=RiscOS/Sources/Video/Render/DrawModC target=out/Draw,ffa ;;
     ShareFS)     dir=RiscOS/Sources/Networking/AUN/Access/ShareFS target=out/ShareFS,ffa ;;
     *) echo "cports: no C port called $name" >&2; exit 1 ;;
+  esac
+  # (a tree from before the translations had components of their own keeps them in the ARM one's native/)
+  case $dir in
+    *C) [ -f "$TREE/$dir/Makefile" ] || dir=$(echo "$dir" | sed 's#Fonts/FontManagerC$#Fonts/FontManager/native#; s#ColoursC$#Colours/native#; s#DrawModC$#DrawMod/native#') ;;
   esac
   if [ ! -f "$TREE/$dir/Makefile" ]; then
     echo "cports: $name: not in $TREE, so the ROM's is used"
