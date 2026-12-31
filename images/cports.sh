@@ -9,7 +9,8 @@
 #   CPORTS        which ones (default all below); empty for none
 #   RCD_DIR       riscos-crossdev, if it is not beside the trees
 #
-# The Font Manager, Draw and ColourTrans are x86-64 modules, so this is for the x86-64 image only.
+# The Font Manager, Draw and ColourTrans are x86-64 modules, so this is for the x86-64 image only.  ShareFS is 32-bit
+# ARM; the x86-64 image loads it over its ROM's ShareFS too.  SpriteExtend has no module yet that takes the ROM's place.
 #
 # Copyright (c) 2026 Rad Restoration. MIT licence (see LICENSE).
 set -eu
