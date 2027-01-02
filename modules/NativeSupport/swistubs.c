@@ -52,6 +52,7 @@ swis_blk_set (unsigned lo, unsigned hi)
     rom_writable (sw.blk, sw.blk + 12, 0);
 }
 
+static void fp_init (unsigned a);
 static void
 swis_init (void)
 {
@@ -77,14 +78,16 @@ swis_init (void)
 	  continue;
 	}
       run += 4;
-      if (run >= SWIS_PAGES * SWIS_PAGE && !(a & (SWIS_PAGE - 1)))
+      if (run >= (SWIS_FP + SWIS_PAGES) * SWIS_PAGE && !(a & (SWIS_PAGE - 1)))
 	{
 	  area = a;
 	  break;
 	}
     }
-  if (!area || !rom_writable (area, area + SWIS_PAGES * SWIS_PAGE, 1))
+  if (!area || !rom_writable (area, area + (SWIS_FP + SWIS_PAGES) * SWIS_PAGE, 1))
     return;
+  unsigned fp = area;
+  area += SWIS_FP * SWIS_PAGE;
   sw.table = rma_claim (SWIS_TABLE * 8);
   sw.queue = rma_claim (66 * 4);
   sw.site = rma_claim (SWIS_MAX * 4);
@@ -119,7 +122,8 @@ swis_init (void)
   *(unsigned *) (hk + (ns_swih_queue - ns_swih_tmpl)) = (unsigned) sw.queue;
   *(unsigned *) (hk + (ns_swih_rom - ns_swih_tmpl)) = ns.swi_handler;
   cacheflush (sw.area, sw.area + SWIS_PAGES * SWIS_PAGE);
-  swis_blk_set (sw.area, sw.area + SWIS_HELD * SWIS_PAGE);
+  fp_init (fp);
+  swis_blk_set (fp, sw.area + SWIS_HELD * SWIS_PAGE);
   ns_swis_area = sw.area;		/* (header.s: swis_fixlr) */
   sw.state = 0;
 }
@@ -365,6 +369,8 @@ mod_init (const char *tail, int instance, void *pw)
   site_hash = rma_claim (SITE_HASH * sizeof *site_hash);
   for (unsigned i = 0; site_hash && i < SITE_HASH; i++)
     site_hash[i] = 0;
+  for (unsigned i = 0; sites && i < SITES_MAX; i++)
+    sites[i].addr = sites[i].orig = sites[i].kind = 0;
   if (site_hits)
     for (unsigned i = 0; i < SITES_MAX * 2; i++)
       site_hits[i] = 0;
@@ -385,7 +391,14 @@ mod_init (const char *tail, int instance, void *pw)
   ok = ok && set_handler (SIGSEGV_, fault_handler, &ns.old_segv);
   ok = ok && set_handler (SIGBUS_, fault_handler, &ns.old_bus);
   dbg ("fault-sigflags", ns.old_ill.flags, ns.old_segv.flags, ns.old_bus.flags);
-  if (!ok || !claim_swi_vector ())
+  if (ok && claim_swi_vector ())
+    {
+      claim_dab_vector ();
+      pe_init ();
+    }
+  else
+    ok = 0;
+  if (!ok)
     {
       /* (nothing patched yet: put the handlers back) */
       if (ns.old_ill.restorer)
@@ -928,6 +941,7 @@ mod_command (int index, const char *tail, int argc)
   line_out ("Interrupt signals kept blocked after a trap: ", ns.mask_blocked);
   line_out ("MRS done without a signal (sites): ", ns.stubbed);
   line_out ("MSR done without a signal (sites): ", ns.msr_stubbed);
+  line_out ("Of them, stubbed once busy (outside the ROM): ", ns.stubbed_late);
   line_out ("PSR instructions done: ", ns.emul_psr);
   line_out ("Other privileged instructions done: ", ns.emul_priv);
   line_out ("Directory reads: ", ns.getdents);
@@ -936,6 +950,7 @@ mod_command (int index, const char *tail, int argc)
   line_out ("Dynamic areas below 512MB found valid (OS_Memory 24, Service_ValidateAddress): ", ns.lowda);
   line_out ("Application space limit reads answered (OS_DynamicArea 26, 0): ", ns.aplread);
   line_out ("26-bit code synchronised, left for Aemulor (traps): ", ns.sync_emul);
+  line_out ("Code synchronised from an abort or undefined instruction handler (no SWIs): ", ns.sync_handler);
   line_out ("PMP (lite) SWIs: ", ns.pmp_swis);
   line_out ("PMP operations: ", ns.kpmp_ops);
   line_out ("Reporter SWIs ignored: ", ns.reports);
@@ -993,6 +1008,10 @@ mod_command (int index, const char *tail, int argc)
   newline ();
   line_out ("ARMEABISupport 1.05 mmaps over 100MB allowed: ", ns.aeabi105);
   line_out ("Aborts passed to handlers: ", ns.aborts);
+  line_out ("Privileged accesses to protected pages done: ", ns.priv_ldst);
+  line_out ("MRS in generated code made stubs: ", ns.stubbed_copies);
+  line_out ("Other privileged instructions made stubs: ", ns.fp_made);
+  line_out ("  tries with no room for another: ", ns.copies_full);
   line_out ("IOC timer reads: ", ns.ioc);
   line_out ("Faults in emulations (failed): ", ns.probe_faults);
   line_out ("  of them passed on as data aborts: ", ns.emul_aborts);

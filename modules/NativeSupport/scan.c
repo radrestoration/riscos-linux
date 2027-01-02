@@ -10,10 +10,29 @@ valid_mode (unsigned m)
 	 || m == 0x1b || m == 0x1f;
 }
 
+/* (0.60) MSR CPSR_c, #i's constant sets a real mode: the 8-bit value
+   rotated right by twice the rotation field. Before 0.60 only the
+   unrotated form was taken, but an assembler may rotate it (extASM
+   writes some: ADFFS's mode changes, David Sharp's tests), and unpatched
+   such an MSR in user mode does nothing at all. Still only values that
+   fit in 8 bits and are a real mode, so data is no likelier to match. */
+static int
+imm_mode (unsigned w)
+{
+  unsigned imm = w & 0xff, rot = ((w >> 8) & 15) * 2;
+  /* a rotated one only if always executed: over HardDisc4 the only
+     words that matched rotated were conditional (data in !Folio,
+     NetSurf and PDriverPS) */
+  if (rot && (w >> 28) != 14)
+    return 0;
+  unsigned v = rot ? (imm >> rot) | (imm << (32 - rot)) : imm;
+  return v <= 0xff && valid_mode (v);
+}
+
 /* An instruction to patch? Only exact encodings (20 bits or more fixed),
    so that data is unlikely to match:
      always executed (condition AL): MRS CPSR/SPSR, MSR CPSR_c (register,
-       or an unrotated constant that sets a real mode), MSR SPSR (register);
+       or a constant that sets a real mode, rotated or not: 0.60), MSR SPSR (register);
      conditional MRS/MSR CPSR: only next to an AL instruction (a table of
        numbers can look like them: 8.9375 as a float is MRSMI r0, CPSR),
        or a few instructions after TEQ pc, pc (the C veneers' test), or
@@ -71,7 +90,15 @@ literal_word (const unsigned *p, const unsigned *lo, const unsigned *hi)
 	{
 	  unsigned off = x & 0xfff;
 	  const unsigned *t = (const unsigned *) ((unsigned) (q + 2) + (x & 0x800000u ? off : 0u - off));
-	  if (t == p && !(off & 3))
+	  /* (0.61) but an always executed MSR CPSR_c or _cf, Rm behind the
+	     load is taken for the instruction it is: code templates have
+	     such loads that aren't one yet (ADFFS's JIT has nine: the next
+	     template's "LDR Rx, [pc, #-n]" has its offset put in later), and
+	     a real one gets the UDF, which works wherever it's put. A load
+	     from before it still says "leave this" (Jon Abbott's and David
+	     Sharp's marks for code they copy). */
+	  if (t == p && !(off & 3)
+	      && ((x & 0x800000u) || (*p & 0xfff7fff0u) != 0xe121f000u))
 	    return 1;
 	}
       else if ((x & 0x0f1f0000u) == 0x0d1f0000u)	/* LDC [pc, #+-n] (LDF) */
@@ -156,7 +183,7 @@ psr_insn_1 (const unsigned *p, const unsigned *lo, const unsigned *hi)
   else if ((w & 0x0ff0fff0u) == 0x0120f000u)		/* MSR CPSR_c.., Rm */
     cpsr = (w >> 16) & 1;
   else if ((w & 0x0ff0f000u) == 0x0320f000u)		/* MSR CPSR_c.., #i */
-    cpsr = ((w >> 16) & 1) && !(w & 0xf00) && valid_mode (w);
+    cpsr = ((w >> 16) & 1) && imm_mode (w);
   else if ((w & 0x0fff0fffu) == 0x014f0000u)		/* MRS Rd, SPSR */
     spsr = ((w >> 12) & 15) != 15;
   else if ((w & 0x0ff0fff0u) == 0x0160f000u)		/* MSR SPSR_.., Rm */
@@ -776,6 +803,49 @@ elf_code_from (unsigned lo, unsigned hi)
   return (lo + (end - base_v) + 3) & ~3u;
 }
 
+/* (0.60) Stubs straight away only in the ROM. Elsewhere (modules in the
+   RMA, code put there) an MRS or MSR CPSR starts as a UDF, and becomes a
+   branch to a stub once it has trapped STUB_AFTER times from where it was
+   patched (stub_hot, from the trap). A branch is relative to where it is:
+   code that copies its own instructions somewhere else (ADFFS copies its
+   Error and Exit handlers into an RMA block at start-up, without
+   OS_SynchroniseCodeAreas) copied the branch too, and the copy jumped
+   to wherever the branch then pointed (ZeroPain's workspace, Jon Abbott's
+   find). A UDF works anywhere (site_at takes a PSR site's UDF at any
+   address). Code copied after it has become hot still copies the branch,
+   as before; such code is rarer than code copied once at start-up. */
+#define STUB_AFTER 32
+static int
+in_rom (const unsigned *p)
+{
+  return (unsigned) p - ROM_LO < ROM_HI - ROM_LO;
+}
+
+/* From the trap (a signal handler: no SWIs; the site is known to be
+   readable, as it just trapped): the site at pc, a PSR site's own UDF,
+   has trapped often enough. Returns 1 if it is now a branch to a stub. */
+static int
+stub_hot (struct site *s, unsigned pc)
+{
+  unsigned *p = (unsigned *) pc;
+  if (s->addr != pc || s->kind != KIND_PSR || in_rom (p) || pc < 0x20000000u)
+    return 0;
+  /* (not a stub's own UDF, the way out for what it can't do: that became
+     a branch to another stub, whose UDF did the same, until the stubs'
+     memory was full; 0.60) */
+  if (stubs && pc - (unsigned) stubs < STUBS_SIZE)
+    return 0;
+  unsigned u = *p;
+  *p = s->orig;
+  int ok = (s->orig & 0x0fff0fffu) == 0x010f0000u ? mrs_stub (p) : msr_stub (p);
+  if (!ok)
+    *p = u;
+  lsys3 (0xf0002, pc, pc + 4, 0);	/* cacheflush */
+  if (ok)
+    ns.stubbed_late++;
+  return ok;
+}
+
 static unsigned
 patch_range (unsigned lo, unsigned hi)
 {
@@ -792,10 +862,9 @@ patch_range (unsigned lo, unsigned hi)
 	   (CMHG's veneer templates in the DDE's ROM build), and a copy of
 	   the branch can't be told from any other branch there; a UDF can,
 	   and is put back as it's written to a file (unpatch_copies) */
-	if ((*p & 0x0fff0fffu) == 0x010f0000u && (unsigned) p >= 0x20000000u
-	    && mrs_stub (p))
+	if ((*p & 0x0fff0fffu) == 0x010f0000u && in_rom (p) && mrs_stub (p))
 	  n++;
-	else if ((unsigned) p >= 0x20000000u && msr_stub (p))
+	else if (in_rom (p) && msr_stub (p))
 	  n++;
 	else if (site_add (p, KIND_PSR))
 	  n++;

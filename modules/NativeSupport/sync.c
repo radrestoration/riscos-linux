@@ -149,6 +149,8 @@ elf_patch (const struct elfimg *e)
 #define SWIS_PAGES	20u
 #define SWIS_HELD	15u		/* the hook's page and the pairs: where
 					   the ROM holds interrupts back */
+#define SWIS_FP		2u		/* (0.62) and two pages before them, held
+					   back too: fastpsr.c */
 #define SWIS_FIRST	0x100u
 #define SWIS_STUB0	0xc0u
 #define SWIS_PER_PAGE	((0xfc0u - SWIS_STUB0) / 16)
@@ -315,6 +317,15 @@ leave_module (unsigned base, unsigned len)
   return 0;
 }
 
+/* (0.60) Whether RISC OS is in an abort or undefined instruction
+   handler (the virtual processor's mode): no SWIs may be made then */
+static int
+handler_mode (void)
+{
+  unsigned m = *(volatile unsigned char *) (get_tls () + 13) & 0x1f;
+  return m == 0x17 || m == 0x1b;
+}
+
 /* The current active object: &8000 while a program loaded there runs,
    a module's address while a module (BASIC, say) is the application */
 static unsigned
@@ -385,6 +396,24 @@ sync_patch (unsigned lo, unsigned hi)
     return;
   if (nosyncpatch)
     return;
+  /* (0.60) Code synchronised from an abort or undefined instruction
+     handler (ADFFS's JIT calls the OS_MMUControl cache routines from its
+     own: they come here through the kernel's cacheflush site). Nothing
+     below that makes a SWI may run: done from inside this trap, a SWI
+     reused the interrupted handler's SVC registers and stack, and went
+     through ADFFS's own SWI vector again (Nevryon and SWIV crashed,
+     David Sharp's tests; the peer check found why). In application
+     space it's left as an emulator's would be (its MRS/MSR trap, and are
+     done from the trap); elsewhere (the RMA) it's patched as always. */
+  if (handler_mode ())
+    {
+      ns.sync_handler++;
+      ns_sync_caller = 0;
+      if (hi <= 0x20000000u || in_pmp_area (lo, hi))
+	return;
+      ns.patched_sync += patch_range (lo, hi);
+      return;
+    }
   /* a module being loaded (the kernel synchronises its block), named in
      NativeSupport$Leave */
   if (lo >= 0x20000000u && hi - lo >= 0x38
@@ -619,12 +648,79 @@ safe_rd (unsigned addr, unsigned *v)
   return 1;
 }
 
+/* (0.61) w at a (application space) is a branch to the low stub made for an
+   MRS there (modes.c copy_trapped): 1, and the MRS */
+static int
+low_stub_of (unsigned a, unsigned w, unsigned *orig)
+{
+  if ((w & 0xff000000u) != 0xea000000u || nlow == ~0u)
+    return 0;
+  unsigned to = a + 8 + ((int) (w << 8) >> 6), off = to - LOWSTUBS;
+  if (off >= nlow * 4 || off % 28)
+    return 0;
+  const unsigned *st = (const unsigned *) to;
+  if ((st[0] & 0xffff0fffu) != 0xee1d0f70u
+      || st[6] != branch_to ((unsigned) (st + 6), a + 4, 14))
+    return 0;
+  *orig = 0xe10f0000u | (st[0] & 0xf000u);
+  return 1;
+}
+
 /* w at a, in [lo, hi) being written: 1 and its original if it's ours */
 static int
 orig_word (unsigned a, unsigned w, unsigned lo, unsigned hi, unsigned *orig)
 {
   if ((w & 0xfff000f0u) == 0xe7f000f0u)
     {
+      /* (0.61) one that says what it was could still be data that looks
+	 like it: only where one was made, or in a copy of the words round
+	 one (as below, for each place the same instruction was). A copy a
+	 program changed (a JIT's) is left. */
+      unsigned was = psr_of_udf (w);
+      if (was)
+	{
+	  if (site_find (a, was))
+	    {
+	      *orig = was;
+	      return 1;
+	    }
+	  int near = 0;
+	  unsigned b4 = 0, af = 0, y, z, gone = ~0u;
+	  for (unsigned i = 0; i < nsites; i++)
+	    {
+	      struct site *t = &sites[i];
+	      /* (gone: a page of a program that isn't there now; each read
+		 of it would be a signal) */
+	      if (t->orig != was || t->kind != KIND_PSR || !t->addr
+		  || t->addr >> 12 == gone)
+		continue;
+	      if (t->addr != a)
+		{
+		  if (!near)
+		    {
+		      near = 1;
+		      if (a - 4 >= lo ? (b4 = *(volatile unsigned *) (a - 4), 0) : !safe_rd (a - 4, &b4))
+			near = -1;
+		      if (a + 8 <= hi ? (af = *(volatile unsigned *) (a + 4), 0) : !safe_rd (a + 4, &af))
+			near = -1;
+		    }
+		  if (near < 0)
+		    return 0;
+		  if (!safe_rd (t->addr, &y))
+		    {
+		      gone = t->addr >> 12;
+		      continue;
+		    }
+		  if (y != w
+		      || !safe_rd (t->addr - 4, &y) || y != b4
+		      || !safe_rd (t->addr + 4, &z) || z != af)
+		    continue;
+		}
+	      *orig = was;
+	      return 1;
+	    }
+	  return 0;
+	}
       int imm = udf_imm (w);
       if (imm < UDF_BASE || (unsigned) (imm - UDF_BASE) >= nsites)
 	return 0;
@@ -656,7 +752,7 @@ orig_word (unsigned a, unsigned w, unsigned lo, unsigned hi, unsigned *orig)
       return 1;
     }
   if (a < 0x20000000u)
-    return 0;
+    return low_stub_of (a, w, orig);
   if ((w & 0x0f000000u) == 0x0a000000u && stubs)
     {
       unsigned to = a + 8 + ((int) (w << 8) >> 6);
@@ -664,6 +760,11 @@ orig_word (unsigned a, unsigned w, unsigned lo, unsigned hi, unsigned *orig)
       if (off < nstub * 4 && !(off % 28))
 	{
 	  const unsigned *st = (const unsigned *) to;
+	  if (fp_veneer (st, a))		/* (0.62: fastpsr.c) */
+	    {
+	      *orig = (w & 0xf0000000u) | (st[4] & 0x0fffffffu);
+	      return 1;
+	    }
 	  if ((st[0] & 0xffff0fffu) == 0xee1d0f70u
 	      && st[6] == branch_to ((unsigned) (st + 6), a + 4, 14))
 	    {
@@ -701,8 +802,8 @@ p_fix (void *arg)
     {
       unsigned w = *(volatile unsigned *) a;
       if ((w & 0xfff000f0u) != 0xe7f000f0u
-	  && (a < 0x20000000u
-	      || ((w & 0x0f000000u) != 0x0a000000u && w != 0xe1a00000u)))
+	  && (a < 0x20000000u ? !low_stub_of (a, w, &o)
+	      : ((w & 0x0f000000u) != 0x0a000000u && w != 0xe1a00000u)))
 	continue;
       if (!orig_word (a, w, f->lo, f->hi, &o))
 	continue;

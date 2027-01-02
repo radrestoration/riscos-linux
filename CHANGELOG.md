@@ -14,6 +14,182 @@ RISC OS 5.31-29 (the `riscos-5.31-source` branch), NativeSupport 0.34 to
 riscos-rolpkg's CHANGELOG lists each package; the next images will
 include them.
 
+### CD, DVD and Blu-ray drives (1 Jan 2027; with ROM 5.31-64)
+
+SCSILinux 0.04 (HardDisc4) and rol-usbd (riscos-support).
+
+- **RISC OS has the machine's optical drives** (USB ones, and a PC's own):
+  CDFS reads their discs through the ROM's CDFSSoftSCSI, `*CDDevices` lists
+  them, and the icon is there from the desktop's start. rol-usbd lists the
+  drives in /riscos/mediactl/optical and runs a process for each
+  (`cd_serve`), which sends the drive the SCSI commands SCSILinux passes it
+  through Linux's bsg device: no kernel change. Data go through a memory
+  file, and SCSILinux waits in 10 ms steps with interrupts on.
+- **Every command is passed on**, so programs that burn discs should work;
+  not tried (no burner here). A write of over 64K goes in pieces, and waits
+  between them while the drive says its buffer is full; slow commands
+  (blank, close, format) have two hours unless the program says otherwise.
+- A drive can be pulled out and put back. Refused commands are in the
+  kernel's log, once each.
+- QEMU's USB CD drive works: what it can't say (is this track data?) comes
+  from the disc's contents list. Its SATA one doesn't with CDFS: it has no
+  way to set its modes.
+- SCSILinux: errors of units that aren't there, and REQUEST SENSE after
+  them, are right.
+- rol-usbd makes its lists in RISC OS's directory without following a link
+  that's there.
+- Tested in the A72 VM: 1 MB and 7 MB files and 8 MB in one read the same as
+  the disc's image, scattered reads, MODE SELECT, eject and close, a disc
+  changed, the drive unplugged and back; FileCore discs as before.
+
+### NativeSupport 0.62: ADFFS's abort handler without signals (1 Jan 2027; with ROM 5.31-64)
+
+Only with the page tables on (/riscos/page-tables).
+
+- **Busy privileged instructions outside the ROM are done without a trap**
+  (`fastpsr.c`, `header.s` ns_fp_tmpl): MSR of CPSR or SPSR, MRS of SPSR,
+  MRC of DFAR, DFSR, IFAR or IFSR, MOVS and SUBS pc, lr. ADFFS's abort
+  handler runs about ten for each abort and each was a signal. After 32
+  (64 for those not in the table) at one place it becomes a branch to a
+  veneer in the RMA stubs, and that goes to a stub in two pages before the
+  SWI stubs, where the HAL holds interrupts back; all of them end in the
+  port's SetCPSR_Restart, which takes an interrupt that's waiting. What a
+  stub can't do (USR mode, SYS mode's SPSR, a return to Thumb code) still
+  traps, as do LDM and STM with ^ and the ROM's own. `*NativeSupport`
+  counts them.
+- Two faults of the first version, found in review: an interrupt arriving
+  in a stub with interrupts on lost the mode's r13 and r14, and one
+  arriving on the way to the trap could be left waiting.
+- Tested against the emulation (the ROM's own routine at the end of both):
+  398,020 random cases, 76,139 with an interrupt arriving midway, all the
+  same. In the A72 VM with ADFFS 2.89: Lemmings' clock runs at 48% of real
+  time (33% before; 100% natively, on Pi4Emu), Manchester United Europe's
+  black gap is 25 to 30 seconds (none natively). With the page tables off:
+  the desktop, RTSupport's tests and T64 as before.
+- **Open**: Lemmings stopped twice as a level started, RISC OS asleep, in
+  about the first dozen runs, with the version that had those two faults.
+  Not seen in about 24 runs since, nor in 12 more of that version, so the
+  cause isn't known.
+
+### NativeSupport 0.61: ADFFS's games run (31 Dec 2026; with ROM 5.31-64)
+
+- **A patched MRS or MSR outside the ROM describes itself** (`sites.c`,
+  psr_udf): the undefined instruction holds the mask or destination and
+  the register, not a site number, so code that copies or edits its own
+  templates (ADFFS's JIT ORs in the flags bit and Rd) still does what the
+  edited instruction says. Before: "undefined instruction".
+- **Privileged accesses to protected pages** (`faults.c`, priv_ldst): with
+  5.31-64's page tables enforced, an LDR/STR/LDM/STM (and byte, halfword,
+  doubleword) from a privileged mode to a page only privileged code may
+  use is done here, with the page opened for it and always closed again.
+  LDRT/STRT and user mode still abort, as natively. Counted in
+  `*NativeSupport`. Does nothing without the page tables.
+- **Synchronising code keeps SVC mode's r13, r14 and SPSR** (`modes.c`,
+  svc_bank): NativeSupport's own SWIs changed SPSR_svc under the caller,
+  and ADFFS returned to its game in SVC mode ("Modifying hardware
+  vectors").
+- **OS_SynchroniseCodeAreas undoes a self-describing word only at a site it
+  knows** or in an exact copy (`sync.c`, orig_word), so data that looks
+  like one isn't changed.
+- **MSR CPSR after a negative-offset LDR isn't taken for a literal**
+  (`scan.c`, literal_word).
+- **A stub's own undefined instruction never becomes a stub** (`scan.c`,
+  stub_hot; from 0.60, found in review): a busy `MSR CPSR` that its stub
+  couldn't do made stubs leading to stubs until their 64KB was full, and
+  no other code got one. Simulated with the real code: 60,000 traps filled
+  it after 1,170 stubs; now one stub.
+- **Code in a protected page is patched with the rest of its range**
+  (`faults.c`), and an access over two pages aborts with the address of
+  the page that refused it (both only with the page tables on).
+- **A copied MRS/MSR given a condition by the program** still works
+  (`sites.c`, site_at). One changed from CPSR to SPSR still doesn't.
+- **A busy MRS in generated code becomes a stub** (`modes.c`, copy_trapped;
+  only with the page tables on): ADFFS's JIT reads the flags for each
+  26-bit subroutine call and each PC stored, and every read was a signal.
+  In the loop where Lemmings waits for its start, nearly all the time went
+  on that one trap, so interrupts nearly always arrived there, in ADFFS's
+  generated block, and what the game waited for hardly ever came: about
+  three minutes before its first logo, now a few seconds. After 64 traps
+  at one place the MRS is a branch to a stub at &2000 (146 of them; later
+  ones trap as before). Needs the HAL of the same ROM (5.31-64), which
+  hides the stub from interrupts. The branch is put back as the MRS when a
+  program saves that memory (`sync.c`, low_stub_of). Known limit: code
+  copied again after that, by the program, would copy the branch.
+- In the A72 VM: see ROM 5.31-64's changelog for the games. With the page
+  tables off: desktop normal, no faults, RTSupport's tests and T64 pass,
+  speed as 0.60 (MRS/MSR 114-117 cs against 111-117 for the same test
+  under QEMU; an earlier run gave 123-133). Not yet on a Pi.
+
+### NativeSupport 0.60 (cont.), rol-fb and init: what native RISC OS gives ADFFS, a screen's EDID, no log on the screen (31 Dec 2026; riscos-support 1.0.0115-1, with ROM 5.31-63)
+
+David Sharp's tests of Jon Abbott's ADFFS found where RISC OS on Linux
+differs from native RISC OS; an independent peer check verified each
+claim against the code and chose the fix on our side (the owner's rule:
+ADFFS shouldn't need changing). All of it is in ROL; ADFFS is unchanged.
+
+- **No SWIs when code is synchronised from an abort or undefined
+  instruction handler** (`sync.c`, `handler_mode`): ADFFS's JIT calls the
+  OS_MMUControl cache routines from its own handlers, and the patching
+  made SWIs inside the trap, reusing the interrupted handler's SVC
+  registers and going through ADFFS's SWI vector again (the likely cause
+  of David's Nevryon and SWIV crashes). In application space such code is
+  left to trap; the RMA is patched as always. Counted in `*NativeSupport`.
+- **`MSR CPSR_c, #i` with a rotated constant is patched** when it's always
+  executed and sets a real mode (`scan.c`, `imm_mode`): an assembler may
+  rotate it (extASM), and unpatched it does nothing in user mode. Over
+  HardDisc4 this matches no new words (the only rotated matches were
+  conditional data in !Folio, NetSurf and PDriverPS, still left).
+- **IOC's timer from the data abort vector** (`header.s` ns_dab_vector,
+  `faults.c` ioc_from_vector): NativeSupport claims the vector as it
+  starts, so it's the last claimant before the kernel's, and answers
+  timer 0 only for an abort that comes down to it. Before, the timer was
+  answered before RISC OS saw the abort, so ADFFS's own IOC handler never
+  ran; AcornSSL's timer reads still work with ADFFS loaded.
+- **The SWI vector is claimed with bit 9** (ROM 5.31-63; ignored by older
+  ROMs): the kernel's own SWIs needn't come through NativeSupport, but do
+  go through any module that claims the vector after it, as natively
+  (ADFFS sees *GO, *RMLoad and running a file).
+- **rol-fb: a screen that names no preferred mode** gets its biggest at
+  the rate nearest 60 Hz, not the first in Linux's list (Norman Lawrence's
+  Lenovo on a RockPro64: 1920x1080 at 120 Hz, HDMI sound silent).
+- **rol-fb logs the screen's EDID** once: maker, name, its own mode, and
+  whether it takes sound over HDMI (`rol-fb: screen: ...`).
+- **init: RISC OS's and rol-fb's messages go to a serial console only**:
+  with the generic kernel's `console=tty0` they were written to the
+  screen's text console, over the start-up and shutdown screens.
+- **rol-fb survives a shrunk screen file** (`redraw`, `screen_bus`): a
+  SIGBUS while a frame is read from RISC OS's screen memory (the file
+  made shorter under it) drops that frame, logged once ("screen memory
+  shorter than the mode"), and the next is drawn whole once the size is
+  right; it killed rol-fb and RISC OS with it (status 135). A SIGBUS
+  anywhere else still ends rol-fb as before.
+- Tried in the A72 VM on 5.31-63: T64 (modes, OS_PlatformFeatures 34,
+  OS_MMUControl, the IOC timer, a rotated MSR from SVC leaves USR mode, a
+  claimed SWI vector sees *RMLoad's OS_Module, Edit/Draw/Paint start);
+  ADFFS 2.88: a floppy image opens on a double-click. Lemmings' "Boot
+  floppy" still stops: ADFFS walks the page tables (OS_ReadSysInfo 6 gives
+  no L2PT on ROL), the remaining big piece. Not yet on a Pi.
+
+### NativeSupport 0.60: ADFFS's floppy images open from the desktop (30 Dec 2026)
+
+Double-clicking a floppy image with ADFFS loaded hung the desktop. Jon
+Abbott found why: ADFFS copies its Error and Exit handlers into an RMA
+block at start-up (without OS_SynchroniseCodeAreas), and the MRS R7, CPSR
+in them had already been patched, when ADFFS loaded, into a branch to an
+MRS stub. A branch is relative to where it is, so the copy jumped to
+wherever it then pointed (ZeroPain's workspace), and the handlers, run
+when ADFFS saw the Filer start the image, went wild.
+
+- Outside the ROM, an MRS or MSR CPSR now starts as a UDF, which works
+  wherever it is copied, and becomes a branch to a stub only once it has
+  trapped 32 times from where it was patched (`stub_hot`, done from the
+  trap). The ROM's sites get stubs straight away, as before.
+- Code copied after it has become busy still copies the branch, as
+  before; code copied once at start-up, as ADFFS's is, is the usual case.
+- `*NativeSupport` shows how many sites were stubbed once busy.
+- Tried in the A72 VM (5.31-61, ADFFS 2.88): the image's Filer window
+  opens, no faults. Not yet on a Pi.
+
 ### System Info opens with a short "About this computer" window (30 Dec 2026; riscos-harddisc 1.0.0094-1)
 
 radrestoration (issue 3) found System Info's window hard going. It

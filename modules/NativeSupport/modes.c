@@ -168,8 +168,10 @@ p_poke (void *a)
 static void
 site_suspend (struct site *s)
 {
+  if (s < sites || s >= sites + SITES_MAX)
+    return;				/* (a copy: no entry of its own) */
   unsigned idx = s - sites;
-  struct pargs a = { 0, s->orig, s->addr, udf (UDF_BASE + idx) };
+  struct pargs a = { 0, s->orig, s->addr, site_word (idx) };
   if (nsuspended == SUSPEND_MAX || !probe_call (p_poke, &a))
     return;
   suspended[nsuspended].idx = idx;
@@ -197,14 +199,107 @@ ns_fixups_run (void)
 	  suspended[k++] = suspended[i];
 	  continue;
 	}
-      struct pargs a = { 0, udf (UDF_BASE + suspended[i].idx), s->addr, s->orig };
+      struct pargs a = { 0, site_word (suspended[i].idx), s->addr, s->orig };
       probe_call (p_poke, &a);		/* (not if it's something else now) */
     }
   nsuspended = k;
   ns_fixups = k != 0;
 }
 
+/* SVC mode's bank in the vcpu (r13, r14, SPSR), kept over SWIs made from
+   inside a trap: each writes SPSR_svc, and code that calls the kernel's
+   cache routines (OS_MMUControl 2) as natively, where they make no SWIs,
+   may be a SWI handler about to return with it. ADFFS's OS_SynchroniseCodeAreas
+   returned to its game in SVC mode (0.61). */
+static void
+svc_bank (unsigned keep[3], int put)
+{
+  volatile unsigned *b = (volatile unsigned *) (get_tls () + 16);
+  for (int i = 0; i < 3; i++)
+    if (put)
+      b[i] = keep[i];
+    else
+      keep[i] = b[i];
+}
+
+/* (0.61) An MRS Rd, CPSR a program put in application space by copying a
+   patched one: generated code. ADFFS's JIT has one for each 26-bit BL of
+   the game (r14 takes the flags), and a game's unpacking loop made 40,000
+   signals a second there, nearly all the time it took to start. A busy
+   one becomes a branch to a low stub. Not one in the table (a program's
+   own, which it may copy or save: patch_range), and only with the page
+   tables on: programs like that are what they're for, and the ROM that
+   has them (5.31-64) hides the stub from an interrupt (HAL,
+   irq_signal_handler). From the trap, under a probe. */
+#define COPY_HOT 1024
+#define COPY_AFTER 64
+static struct { unsigned pc, n; } copy_hot[COPY_HOT];
+
+static int
+p_stub_copy (void *a)
+{
+  struct pargs *pp = a;
+  unsigned *p = (unsigned *) pp->lo, u = *p;
+  *p = pp->insn;
+  unsigned full = ns.full;
+  int ok = mrs_stub (p);		/* (a low one: copy_trapped) */
+  if (ns.full != full)
+    {
+      ns.full = full;			/* (counted apart) */
+      ns.copies_full++;
+    }
+  if (!ok)
+    *p = u;
+  lsys3 (0xf0002, pp->lo, pp->lo + 4, 0);	/* cacheflush */
+  ns.stubbed_copies += ok;
+  return ok;
+}
+
+/* an instruction with no entry in the table trapped at pc: 1 every
+   COPY_AFTER times */
+static int
+hot_pc (unsigned pc)
+{
+  /* two places for each: a newcomer wears the quieter one down before it
+     takes it, so that sites which share them don't just reset each other */
+  unsigned i = ((pc >> 2) * 2654435761u >> 23) * 2;
+  if (copy_hot[i].pc != pc && copy_hot[i + 1].pc != pc)
+    {
+      i += copy_hot[i + 1].n < copy_hot[i].n;
+      if (copy_hot[i].n)
+	{
+	  copy_hot[i].n--;
+	  return 0;
+	}
+      copy_hot[i].pc = pc;
+    }
+  else
+    i += copy_hot[i].pc != pc;
+  if (++copy_hot[i].n < COPY_AFTER)
+    return 0;
+  copy_hot[i].n = 0;			/* (again, if it's written anew) */
+  return 1;
+}
+
+static void
+copy_trapped (unsigned pc, unsigned orig)
+{
+  if (pc < 0x8000u || pc >= 0x20000000u || (orig & 0xffff0fffu) != 0xe10f0000u)
+    return;
+  /* only low stubs (the HAL hides those); once they're used up, one made
+     for the same place before still does */
+  if (nlow == ~0u || (stubs && branch_to (pc, (unsigned) stubs, 14)))
+    return;
+  if (hot_pc (pc))
+    {
+      struct pargs a = { 0, orig, pc, 0 };
+      probe_call (p_stub_copy, &a);
+    }
+}
+
 static void ill_body (int sig, void *si, void *uc);
+extern void ns_dab_vector (void), ns_dab_return (void);
+static int ioc_from_vector (unsigned *R);
 static void fault_body (int sig, void *si, void *uc);
 
 /* (0.46) An emulated LDM/STM ^ or SWP that stops on a memory fault is a
@@ -379,6 +474,13 @@ ill_body (int sig, void *si, void *uc)
 {
   unsigned *R = UC_REGS (uc);
   unsigned pc = R[15];
+  /* (0.60) the data abort vector's own UDF (header.s): IOC's timer, or
+     on to the previous claimant */
+  if (pc == (unsigned) ns_dab_vector && !(R[16] & CPSR_T))
+    {
+      R[15] = ioc_from_vector (R) ? (unsigned) ns_dab_return : pc + 4;
+      return;
+    }
   if (!(R[16] & CPSR_T))
     {
       unsigned w = *(volatile unsigned *) pc;
@@ -438,12 +540,27 @@ ill_body (int sig, void *si, void *uc)
 	  return;
 	}
       struct site *s = site_at (pc, w);
-      if (s && site_hits)
+      if (s && site_hits && s >= sites && s < sites + SITES_MAX)
 	{
 	  unsigned k = s - sites;
 	  site_hits[2 * k]++;
 	  site_hits[2 * k + 1] = pc;
+	  /* (0.60) a hot PSR site outside the ROM: a branch to a stub now */
+	  if (site_hits[2 * k] == STUB_AFTER && s->addr == pc)
+	    {
+	      struct pargs a = { 0, 0, k, pc };
+	      probe_call (p_stub_hot, &a);
+	    }
+	  /* (0.62) the other forms (again every 32: code written anew) */
+	  if (!(site_hits[2 * k] % STUB_AFTER) && s->addr == pc && fp_ok (pc)
+	      && *(volatile unsigned *) pc == w)
+	    {
+	      struct pargs a = { 0, s->orig, pc, w };
+	      probe_call (p_fp_make, &a);
+	    }
 	}
+      if (pe_l2 && s && (s < sites || s >= sites + SITES_MAX))
+	copy_trapped (pc, s->orig);
       if (!s)
 	trap_count (other_traps, pc, w);
       if (s)
@@ -459,8 +576,9 @@ ill_body (int sig, void *si, void *uc)
 	      /* new code: every OS_SynchroniseCodeAreas, module load and
 		 program start comes here, one area at a time (but not a
 		 whole-cache synchronisation: everything, data too) */
-	      unsigned old[2];
+	      unsigned old[2], keep[3];
 	      int masked = traps_in (old);
+	      svc_bank (keep, 0);
 	      if (!ns.in_full)
 		{
 		  struct pargs a = { R, 0, R[0], R[1] };
@@ -472,6 +590,7 @@ ill_body (int sig, void *si, void *uc)
 		  probe_call (p_sync_rma, 0);
 		  ns.full_syncs++;
 		}
+	      svc_bank (keep, 1);
 	      traps_back (masked, old);
 	      R[0] = lsys (R[7], R[0], R[1], R[2], 0, 0, 0);
 	      R[15] = pc + 4;
@@ -480,8 +599,11 @@ ill_body (int sig, void *si, void *uc)
 	  if (s->kind == KIND_DAADDR)
 	    {
 	      unsigned old[2];
+	      unsigned keep[3];
 	      int masked = traps_in (old);
+	      svc_bank (keep, 0);
 	      unsigned a = da_place (R);
+	      svc_bank (keep, 1);
 	      traps_back (masked, old);
 	      if (debug_faults)
 		{
@@ -606,6 +728,12 @@ ill_body (int sig, void *si, void *uc)
 	    {
 	      dbg ("priv", pc, w, R[13]);
 	      ns.emul_priv++;
+	      /* (0.62) a busy one: fastpsr.c */
+	      if (fp_ok (pc) && hot_pc (pc))
+		{
+		  struct pargs a = { 0, w, pc, (w & 0x0fffffffu) | 0xe0000000u };
+		  probe_call (p_fp_make, &a);
+		}
 	      return;
 	    }
 	  if (abort_instead (w, pf, si, uc))
