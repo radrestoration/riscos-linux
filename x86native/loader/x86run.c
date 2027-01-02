@@ -113,6 +113,152 @@ die (const char *fmt, const char *a)
   exit (1);
 }
 
+/* ---- a shared library (x32 only): the C library a program is linked against ----
+   A program that names one (DT_NEEDED, e.g. SCLib) gets its own copy, loaded above it in the same
+   area, and the two are joined up here. The file is <X86Lib$Dir>.NAME, X86Lib$Dir by default
+   System:x86. */
+typedef struct { uint32_t name, value, size; uint8_t info, other; uint16_t shndx; } Sym32;
+typedef struct {
+  uint32_t base, needed;	/* where the image is; its DT_NEEDED name (0 = none) */
+  const char *strtab;
+  const Sym32 *symtab;
+  uint32_t nsyms, rela, relasz, jmprel, jmprelsz;
+} Image;
+
+static void
+read_dynamic (Image *im, uint32_t base, uint32_t dynvaddr)
+{
+  uint32_t needed = 0;
+  memset (im, 0, sizeof *im);
+  im->base = base;
+  for (const uint32_t *d = (const uint32_t *) (base + dynvaddr); d[0]; d += 2)
+    switch (d[0])
+      {
+      case 1: needed = d[1]; break;
+      case 2: im->jmprelsz = d[1]; break;
+      case 4: im->nsyms = ((const uint32_t *) (base + d[1]))[1]; break;	/* DT_HASH's nchain */
+      case 5: im->strtab = (const char *) (base + d[1]); break;
+      case 6: im->symtab = (const Sym32 *) (base + d[1]); break;
+      case 7: im->rela = d[1]; break;
+      case 8: im->relasz = d[1]; break;
+      case 23: im->jmprel = d[1]; break;
+      }
+  if (needed && im->strtab)
+    im->needed = (uint32_t) (im->strtab + needed);
+}
+
+static uint32_t
+lookup (const Image *in, const char *name)
+{
+  for (uint32_t i = 1; i < in->nsyms; i++)
+    if (in->symtab[i].shndx && !strcmp (in->strtab + in->symtab[i].name, name))
+      return in->base + in->symtab[i].value;
+  return 0;
+}
+
+/* im's relocations; symbols it doesn't define itself come from other */
+static void
+relocate (const Image *im, const Image *other, const char *file)
+{
+  for (int table = 0; table < 2; table++)
+    {
+      uint32_t at = table ? im->jmprel : im->rela, size = table ? im->jmprelsz : im->relasz;
+      for (uint32_t k = 0; k < size; k += 12)		/* Elf32_Rela: offset, info, addend */
+	{
+	  const uint32_t *r = (const uint32_t *) (im->base + at + k);
+	  uint32_t type = r[1] & 0xff, sym = r[1] >> 8, value;
+	  uint32_t *where = (uint32_t *) (im->base + r[0]);
+	  if (type == 0)
+	    continue;
+	  if (type == 8)		/* R_X86_64_RELATIVE */
+	    {
+	      *where = im->base + r[2];
+	      continue;
+	    }
+	  if ((type != 6 && type != 7 && type != 10) || sym >= im->nsyms)	/* GLOB_DAT, JUMP_SLOT, 32 */
+	    die ("%s: a relocation type that isn't supported", file);
+	  const Sym32 *s = &im->symtab[sym];
+	  const char *name = im->strtab + s->name;
+	  value = s->shndx ? im->base + s->value : other ? lookup (other, name) : 0;
+	  if (!value && (s->info >> 4) != 2)		/* weak symbols may be missing */
+	    die ("the C library has no %s (it may be older than the program)", name);
+	  *where = value + (type == 10 ? r[2] : 0);
+	}
+    }
+}
+
+/* A library's file, its headers read: the room it needs, or 0 */
+static uint32_t
+open_library (const char *name, FILE **f, Phdr32 *ph, int *phnum, uint32_t *dyn)
+{
+  char dir[200], path[256];
+  uint32_t n = 0;
+  if (_swix (0x20023, _INR (0, 4) | _OUT (2), "X86Lib$Dir", dir, sizeof dir - 1, 0, 3, &n) || n == 0 || n >= sizeof dir)
+    strcpy (dir, "System:x86"), n = strlen (dir);
+  dir[n] = 0;
+  snprintf (path, sizeof path, "%s.%s", dir, name);
+  *f = fopen (path, "rb");
+  if (!*f)
+    die ("can't open the library %s (see X86Lib$Dir)", path);
+  Ehdr32 e;
+  if (fread (&e, sizeof e, 1, *f) != 1 || memcmp (e.ident, "\177ELF", 4) || e.ident[4] != 1 || e.machine != 62
+      || e.type != 3 || e.phnum == 0 || e.phnum > 32 || e.phentsize != sizeof (Phdr32)
+      || fseek (*f, e.phoff, SEEK_SET) || fread (ph, sizeof (Phdr32), e.phnum, *f) != e.phnum)
+    die ("%s is not an x32 library", path);
+  uint32_t span = 0;
+  *phnum = e.phnum, *dyn = 0;
+  for (int i = 0; i < e.phnum; i++)
+    {
+      if (ph[i].type == 1 && ph[i].vaddr + ph[i].memsz > span)
+	span = ph[i].vaddr + ph[i].memsz;
+      if (ph[i].type == 2)
+	*dyn = ph[i].vaddr;
+    }
+  if (!span || !*dyn || span > 0x10000000)
+    die ("%s is not an x32 library", path);
+  return (span + 4095) & ~4095u;
+}
+
+static void
+load_library (FILE *f, const Phdr32 *ph, int phnum, uint32_t base, const char *name)
+{
+  for (int i = 0; i < phnum; i++)
+    if (ph[i].type == 1)
+      {
+	if (fseek (f, (long) ph[i].offset, SEEK_SET)
+	    || fread ((void *) (base + ph[i].vaddr), 1, ph[i].filesz, f) != ph[i].filesz)
+	  die ("can't read the library %s", name);
+	memset ((void *) (base + ph[i].vaddr + ph[i].filesz), 0, ph[i].memsz - ph[i].filesz);
+      }
+  fclose (f);
+}
+
+/* The name of the library a program wants, read from the file (before it has anywhere to live) */
+static int
+needed_library (FILE *f, const Phdr *ph, int phnum, char *name, size_t size)
+{
+  uint32_t dyn[2], needed = 0, strtab = 0;
+  for (int i = 0; i < phnum; i++)
+    if (ph[i].type == 2 && !fseek (f, (long) ph[i].offset, SEEK_SET))
+      while (fread (dyn, sizeof dyn, 1, f) == 1 && dyn[0])
+	{
+	  if (dyn[0] == 1) needed = dyn[1];
+	  if (dyn[0] == 5) strtab = dyn[1];
+	}
+  if (!needed || !strtab)
+    return 0;
+  for (int i = 0; i < phnum; i++)
+    if (ph[i].type == 1 && strtab >= ph[i].vaddr && strtab < ph[i].vaddr + ph[i].filesz)
+      {
+	if (fseek (f, (long) (ph[i].offset + strtab - ph[i].vaddr + needed), SEEK_SET))
+	  return 0;
+	size_t n = fread (name, 1, size - 1, f);
+	name[n] = 0;
+	return name[0] != 0;
+      }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -196,7 +342,19 @@ main (int argc, char **argv)
 	    heap = mb << 20;
 	}
     }
-  uint32_t total = code + stack + heap;
+  /* a C library of its own, above the program */
+  FILE *lf = NULL;
+  Phdr32 lph[32];
+  int lphnum = 0;
+  uint32_t ldyn = 0, lsize = 0;
+  char lname[64];
+  if (x32 && needed_library (f, ph, eh.phnum, lname, sizeof lname))
+    {
+      lsize = open_library (lname, &lf, lph, &lphnum, &ldyn);
+      as_process = 0;		/* its heap is a dynamic area it makes itself: a Linux process wouldn't share it */
+      heap = 0;
+    }
+  uint32_t total = code + lsize + stack + heap;
   /* the program's dynamic area: where it lives, with its stack on top */
   int area; uint32_t base;
   _kernel_oserror *e = _swix (0x66, _INR (0, 8) | _OUT (1) | _OUT (3),
@@ -213,8 +371,22 @@ main (int argc, char **argv)
 		(size_t) (ph[i].memsz - ph[i].filesz));
       }
   fclose (f);
+  if (lsize)
+    {
+      Image prog, lib;
+      uint32_t pdyn = 0;
+      for (int i = 0; i < eh.phnum; i++)
+	if (ph[i].type == 2)
+	  pdyn = (uint32_t) ph[i].vaddr;
+      load_library (lf, lph, lphnum, base + code, lname);
+      read_dynamic (&prog, base, pdyn);
+      read_dynamic (&lib, base + code, ldyn);
+      relocate (&lib, NULL, lname);
+      relocate (&prog, &lib, argv[1]);
+      code += lsize;		/* from here on: where the stack starts */
+    }
   /* its relative relocations (what -pie leaves: pointers in its data) */
-  for (int i = 0; i < eh.phnum; i++)
+  for (int i = 0; i < eh.phnum && !lsize; i++)
     if (ph[i].type == 2)
       {
 	uint64_t rela = 0, relasz = 0;

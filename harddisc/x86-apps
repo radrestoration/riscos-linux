@@ -1,11 +1,14 @@
 # The x86-64 programs on the disc (make harddisc-full, the x86-apps layer), in HardDisc4.Demo64-x86: riscos-recipes'
 # recipe names, one a line (each installs its application there). Take a line out to leave a program off the disc.
 x86-demos     # !BenchARM, !BenchX86, LinuxOn, LinuxOff, the folder's ReadMe (x86native here)
+x86scl        # the x86-64 SharedCLibrary (SCLib), which !Edit, !Draw, !Paint and !Help load
 openttd       # OpenTTD 16.0, with OpenGFX, OpenSFX and OpenMSX
 #quake2        # Yamagi Quake II (it offers to download id's free demo)
 #magnetoids    # Magnetoids in C (the game's own files are the user's)
 paint         # RISC OS Open's !Paint
 draw          # RISC OS Open's !Draw
+edit          # RISC OS Open's !Edit
+help          # RISC OS Open's !Help
 netsurf       # NetSurf
 strada        # Strada web browser; no video or sound, no JavaScript compiler yet
 gtkdemo       # !GTKDemo, a small GTK 3 program
