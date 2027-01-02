@@ -3,10 +3,6 @@
 # a few RISC OS commands in RISC OS for Linux with bin/rol-run, and check
 # each one's exit status and output.
 #
-# Known limitations of the Linux port are run as XFAIL tests: they're
-# expected to time out, and an XPASS (it worked!) is reported but doesn't
-# fail the run.
-#
 #   tests/run.sh [NAME...]      (RCD_DIR or RISCOS_TOOLCHAIN must be set)
 #
 # Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
@@ -16,7 +12,7 @@ TB=$(cd "$HERE/.." && pwd)
 RUN=$TB/bin/rol-run
 T=$TB/out/tests
 
-pass=0 fail=0 xfail=0 xpass=0
+pass=0 fail=0
 reject=''        # check: a Perl regexp the output must not match ("" = none)
 want=("$@")
 
@@ -61,24 +57,6 @@ same () {
     echo "FAIL  $name: exit $rc (wanted $status), or the output differs from $file"
     diff <(cat "$file") <(echo "$out") | head -10 | sed 's/^/      | /'
     fail=$((fail + 1))
-  fi
-}
-
-# xfail NAME TIMEOUT REASON -- ROL-RUN ARGS...: expected to time out.
-xfail () {
-  local name=$1 limit=$2 reason=$3
-  shift 4
-  if [ ${#want[@]} -gt 0 ] && ! printf '%s\n' "${want[@]}" | grep -qx "$name"; then return; fi
-  local out rc
-  out=$("$RUN" -t "$limit" "$@" 2>&1)
-  rc=$?
-  if [ "$rc" = 124 ]; then
-    echo "XFAIL $name ($reason)"
-    xfail=$((xfail + 1))
-  else
-    echo "XPASS $name: exit $rc instead of the expected time-out ($reason) - update tests/run.sh and the README"
-    sed 's/^/      | /' <<<"$out" | tail -10
-    xpass=$((xpass + 1))
   fi
 }
 
@@ -516,18 +494,16 @@ else
 fi
 
 # --- threads and faults --------------------------------------------------------
-# They need UnixLib with the port's patch (out/unixlib, which the test
-# programs are linked with when it's there). With the toolchain's own
-# UnixLib they hang: known limitations, run as XFAIL tests.
-if [ -f "$TB/out/unixlib/libunixlib.a" ]; then
-  check threads 0 '^PASS$' 60 '' -- "$T/t_threads"
-  check vfp-threads 0 '^PASS$' 60 '' -- "$T/t_vfp_threads"
-  check data-abort 199 'Fatal signal received' 60 '' -- "$T/t_crash"
-else
-  xfail threads 10 "UnixLib's thread switcher uses privileged instructions (make unixlib)" -- "$T/t_threads"
-  xfail vfp-threads 10 "threads, as above" -- "$T/t_vfp_threads"
-  xfail data-abort 10 "UnixLib's abort handler uses privileged instructions (make unixlib)" -- "$T/t_crash"
-fi
+# These need UnixLib with the port's patches, which keep to unprivileged
+# instructions: out/unixlib's (make unixlib), which the test programs are
+# linked with when it's there, else the toolchain's own. With a toolchain
+# from before it had them they time out: run make unixlib.
+check threads 0 '^PASS$' 60 '' -- "$T/t_threads"
+check vfp-threads 0 '^PASS$' 60 '' -- "$T/t_vfp_threads"
+# (the exit status of the fault: 199 with out/unixlib's UnixLib, 203, a
+# segmentation fault, with the toolchain's)
+crash=203; [ -f "$TB/out/unixlib/libunixlib.a" ] && crash=199
+check data-abort "$crash" 'Fatal signal received' 60 '' -- "$T/t_crash"
 
-echo "$pass passed, $fail failed, $xfail expected failures, $xpass unexpected passes"
+echo "$pass passed, $fail failed"
 [ "$fail" = 0 ]

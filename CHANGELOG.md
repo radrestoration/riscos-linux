@@ -1,5 +1,11 @@
 # Changelog
 
+## Tests (1 Jan 2027)
+
+- `tests/run.sh`: the threads, vfp-threads and data-abort tests are
+  ordinary tests with the toolchain's UnixLib too (it now passes them); the
+  expected-failure (XFAIL) handling is gone.
+
 ## Since images 1.0.0020 (9 to 14 November 2026; through Updates)
 
 RISC OS 5.31-29 (the `riscos-5.31-source` branch), NativeSupport 0.34 to

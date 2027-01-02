@@ -292,8 +292,8 @@ example.
   - files and directories through IXFS
   - threads: create, yield and join; four threads with their own VFP
     state and rounding modes; and a fault reported as "Fatal signal"
-    (these need the patched UnixLib; with the toolchain's they run as
-    expected failures)
+    (these need a UnixLib that keeps to unprivileged instructions: the
+    toolchain's now does, an older one needs `make unixlib`)
   - the desktop (when `out/harddisc` is there): a Wimp program's window
     in the screenshot, its exit status, and the screen after it closes;
     two desktop programs that each keep their own VFP registers and
@@ -314,9 +314,6 @@ example.
     `t_fpchain` and `t_fpchain_long` run generated straight-line blocks of
     VFP and NEON floating point instructions (in ARM and Thumb, 16 FPSCR
     modes), with QEMU's inline code and with its exact emulation.
-
-Known limitations run as **XFAIL** tests. They're expected to time out, and
-the run says **XPASS** if one ever works.
 
 ## Running natively
 

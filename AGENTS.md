@@ -12,9 +12,9 @@ the short version.
 sudo apt-get install ninja-build python3-venv libglib2.0-dev autoconf2.69 automake1.11
 pip3 install --break-system-packages meson==1.2.3
 make RCD_DIR=...          # qemu (minutes), modules, ROM, tools, test programs
-make unixlib RCD_DIR=...  # patched UnixLib (without it, 3 thread tests are XFAIL)
+make unixlib RCD_DIR=...  # patched UnixLib (only needed if the toolchain's is an old one)
 make harddisc basicvfp RCD_DIR=...  # HardDisc4, BASICVFP (from riscosopen.org)
-make check RCD_DIR=...    # must end "51 passed, 0 failed, 0 expected failures, 0 unexpected passes"
+make check RCD_DIR=...    # must end "N passed, 0 failed"
 ```
 
 ## Rules that matter
@@ -50,7 +50,5 @@ make check RCD_DIR=...    # must end "51 passed, 0 failed, 0 expected failures, 
   why `*TBShot` is `tools/tbshot.s`).
 - `unixlib/linux-port-pvops.patch` is the patch sent to UnixLib. Change it
   there first; when a UnixLib release has it, drop `unixlib/`.
-- Known limitations are XFAIL tests in `tests/run.sh`. If one passes
-  (XPASS), update the test, the README and the CHANGELOG.
 
 Copyright (c) 2026 Andrew Youll. MIT licence (see LICENSE).
